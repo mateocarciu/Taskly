@@ -57,7 +57,9 @@ class User extends Authenticatable
     }
 
     /**
-     * Get the team that owns the user.
+     * The team the user is currently working in.
+     *
+     * @return BelongsTo<Team, $this>
      */
     public function team(): BelongsTo
     {
@@ -65,7 +67,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Get the team memberships for the user.
+     * @return HasMany<TeamMembership, $this>
      */
     public function teamMemberships(): HasMany
     {
@@ -73,67 +75,32 @@ class User extends Authenticatable
     }
 
     /**
-     * Get the teams that the user belongs to.
+     * @return BelongsToMany<Conversation, $this>
      */
-    public function teams(): BelongsToMany
+    public function conversations(): BelongsToMany
     {
-        return $this->belongsToMany(Team::class, 'team_memberships')->withTimestamps();
-    }
-
-    /**
-     * Get the comments written by the user.
-     */
-    public function taskComments(): HasMany
-    {
-        return $this->hasMany(TaskComment::class);
-    }
-
-    /**
-     * Get the calendars the user is a member of.
-     */
-    public function calendars(): BelongsToMany
-    {
-        return $this->belongsToMany(Calendar::class, 'calendar_members')
-            ->withPivot('role')
+        return $this->belongsToMany(Conversation::class, 'conversation_participants')
+            ->withPivot(['role', 'last_read_message_id', 'is_muted', 'joined_at'])
             ->withTimestamps();
     }
 
-    /**
-     * Get the events the user attends.
-     */
-    public function attendedEvents(): BelongsToMany
-    {
-        return $this->belongsToMany(Event::class, 'event_attendees')
-            ->withPivot(['participation_status', 'responded_at', 'hidden_at'])
-            ->withTimestamps();
-    }
-
-    /**
-     * Determine if the user is an owner.
-     */
     public function isOwner(): bool
     {
         return $this->role === 'owner';
     }
 
-    /**
-     * Determine if the user is an admin.
-     */
     public function isAdmin(): bool
     {
         return $this->role === 'admin';
     }
 
-    /**
-     * Determine if the user is privileged (owner or admin).
-     */
     public function isPrivileged(): bool
     {
         return $this->isOwner() || $this->isAdmin();
     }
 
     /**
-     * Determine if the user can access a given team.
+     * Privileged users can access every team; members only the teams they belong to.
      */
     public function canAccessTeam(Team|int $team): bool
     {
@@ -146,16 +113,13 @@ class User extends Authenticatable
             ->exists();
     }
 
-    /**
-     * Determine if the user has an active team.
-     */
     public function hasActiveTeam(): bool
     {
         return $this->team_id !== null && $this->canAccessTeam($this->team_id);
     }
 
     /**
-     * Get a query builder for teams that the user can access.
+     * @return Builder<Team>
      */
     public function accessibleTeamsQuery(): Builder
     {
@@ -164,10 +128,16 @@ class User extends Authenticatable
             : Team::query()->whereHas('memberships', fn (Builder $query) => $query->where('user_id', $this->id));
     }
 
+    /**
+     * Owners and admins implicitly belong to every team.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
     public function scopeInTeam(Builder $query, int $teamId): Builder
     {
-        return $query->where(function (Builder $q) use ($teamId) {
-            $q->whereIn('role', ['owner', 'admin'])
+        return $query->where(function (Builder $query) use ($teamId): void {
+            $query->whereIn('role', ['owner', 'admin'])
                 ->orWhereHas('teamMemberships', fn (Builder $membership) => $membership->where('team_id', $teamId));
         });
     }

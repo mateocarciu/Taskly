@@ -1,0 +1,81 @@
+export interface ChatUser {
+    id: number;
+    name: string;
+    email?: string;
+    team_id?: number | null;
+    role?: 'admin' | 'member';
+}
+
+export interface ChatAttachment {
+    id: string;
+    filename: string;
+    mime_type: string;
+    size: number;
+    url: string;
+}
+
+export interface ReactionGroup {
+    emoji: string;
+    count: number;
+    users: ChatUser[];
+}
+
+export interface ReplyReference {
+    id: number;
+    body: string | null;
+    deleted: boolean;
+    has_attachments: boolean;
+    user: {
+        id: number;
+        name: string;
+    } | null;
+}
+
+export interface ChatMessage {
+    id: number;
+    conversation_id: number;
+    parent_id: number | null;
+    body: string;
+    type: 'text' | 'system' | 'file';
+    edited_at: string | null;
+    created_at: string;
+    deleted_at: string | null;
+    user: ChatUser;
+    attachments?: ChatAttachment[];
+    reactions?: ReactionGroup[];
+    reply_to?: ReplyReference | null;
+}
+
+export interface ChatConversation {
+    id: number;
+    type: 'channel' | 'direct' | 'group';
+    name: string | null;
+    description: string | null;
+    is_private: boolean;
+    team_id: number | null;
+    /** Null once the creator's account has been deleted. */
+    created_by: number | null;
+    created_at: string;
+    team?: {
+        id: number;
+        name: string;
+    } | null;
+    participants: ChatUser[];
+    latest_message?: ChatMessage | null;
+    unread_count?: number;
+    is_muted?: boolean;
+    last_read_message_id?: number | null;
+}
+
+export interface TeamChannelGroup {
+    team: {
+        id: number;
+        name: string;
+    };
+    channels: ChatConversation[];
+}
+
+export interface CursorPagination {
+    has_more: boolean;
+    next_cursor: number | null;
+}

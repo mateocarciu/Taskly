@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\User;
 use App\Notifications\EventInvitation;
 use Firebase\JWT\JWT;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
@@ -16,63 +17,35 @@ use Illuminate\Support\Str;
 
 class CalendarService
 {
-    /**
-     * The pivot table used to relate events and attendees.
-     */
     private const ATTENDEE_TABLE = 'event_attendees';
 
     /**
-     * Gather all the data needed to render the calendar page.
+     * Without an explicit range, the calendar shows the current month padded by two weeks on each side.
      *
      * @return array{events: EloquentCollection<int, Event>, teamMembers: EloquentCollection<int, User>}
      */
     public function indexData(User $user, ?string $start = null, ?string $end = null): array
     {
-        $teamMembers = User::inTeam($user->team_id)
-            ->where('id', '!=', $user->id)
-            ->orderBy('name')
-            ->get(['id', 'name', 'email']);
-
-        if (! $start) {
-            $start = now()->startOfMonth()->subDays(14)->toIso8601String();
-        }
-        if (! $end) {
-            $end = now()->endOfMonth()->addDays(14)->toIso8601String();
-        }
-
-        $events = Event::query()
-            ->select(['id', 'calendar_id', 'organizer_id', 'title', 'start_at', 'end_at', 'has_video'])
-            ->whereHas('calendar', fn ($query) => $query->where('team_id', $user->team_id))
-            ->where(fn ($query) => $query->where('organizer_id', $user->id)
-                ->orWhereHas('attendees', fn ($attendees) => $attendees
-                    ->where(self::ATTENDEE_TABLE.'.user_id', $user->id)
-                    ->whereIn(self::ATTENDEE_TABLE.'.participation_status', ['accepted', 'declined'])))
-            ->whereDoesntHave('attendees', fn ($attendees) => $attendees
-                ->where(self::ATTENDEE_TABLE.'.user_id', $user->id)
-                ->whereNotNull(self::ATTENDEE_TABLE.'.hidden_at'))
-            ->where('start_at', '<=', $end)
-            ->where('end_at', '>=', $start)
-            ->with(['attendees' => fn ($query) => $query->where(self::ATTENDEE_TABLE.'.user_id', $user->id)])
-            ->orderBy('start_at')
-            ->get();
-
         return [
-            'events' => $events,
-            'teamMembers' => $teamMembers,
+            'events' => $this->visibleEvents(
+                $user,
+                $start ?: now()->startOfMonth()->subDays(14)->toIso8601String(),
+                $end ?: now()->endOfMonth()->addDays(14)->toIso8601String(),
+            ),
+            'teamMembers' => $this->teamColleagues($user),
         ];
     }
 
-    /**
-     * Load a single event with all its detail relations.
-     */
     public function show(Event $event): Event
     {
         return $event->load(['organizer:id,name', 'attendees:id,name']);
     }
 
-    /**
-     * Get (or create) the user's personal calendar for their active team.
-     */
+    public function loadForRoom(Event $event): Event
+    {
+        return $event->load('organizer:id,name');
+    }
+
     public function personalCalendar(User $user): Calendar
     {
         return Calendar::firstOrCreate(
@@ -82,7 +55,9 @@ class CalendarService
     }
 
     /**
-     * Create a new event on the user's calendar.
+     * Attendees outside the organizer's team are silently dropped. Queues the invitation notifications.
+     *
+     * @param  array{title: string, description?: string|null, start_at: string, end_at: string, timezone?: string, has_video?: bool, attendee_ids?: list<int>}  $data
      */
     public function create(array $data, User $user): Event
     {
@@ -113,7 +88,10 @@ class CalendarService
     }
 
     /**
-     * Update an existing event while preserving responses.
+     * Existing attendees keep their response and hidden state. Only newly added attendees are
+     * notified, and removed attendees lose their invitation notification.
+     *
+     * @param  array{title: string, description?: string|null, start_at: string, end_at: string, timezone?: string, has_video?: bool, attendee_ids?: list<int>}  $data
      */
     public function update(Event $event, array $data): void
     {
@@ -129,7 +107,7 @@ class CalendarService
             'room_name' => $this->generateRoomName($hasVideo, $data['title'], $event->room_name),
         ]);
 
-        $existing = $event->attendees()->pluck(self::ATTENDEE_TABLE.'.participation_status', 'users.id');
+        $existingStatuses = $event->attendees()->pluck(self::ATTENDEE_TABLE.'.participation_status', 'users.id');
         $existingHidden = $event->attendees()->pluck(self::ATTENDEE_TABLE.'.hidden_at', 'users.id');
 
         $attendeeIds = $this->teamAttendeeIds($event->calendar->team_id, $data['attendee_ids'] ?? []);
@@ -137,23 +115,23 @@ class CalendarService
         $event->attendees()->sync(
             $attendeeIds->mapWithKeys(fn (int $id) => [
                 $id => [
-                    'participation_status' => $existing->get($id, 'needs_action'),
+                    'participation_status' => $existingStatuses->get($id, 'needs_action'),
                     'hidden_at' => $existingHidden->get($id),
                 ],
             ])
         );
 
-        $addedIds = $attendeeIds->diff($existing->keys());
+        $addedIds = $attendeeIds->diff($existingStatuses->keys());
 
         if ($addedIds->isNotEmpty()) {
             NotifyEventInvitees::dispatch($event, $addedIds->all());
         }
 
-        $this->deleteInvitationNotifications($event, $existing->keys()->diff($attendeeIds));
+        $this->deleteInvitationNotifications($event, $existingStatuses->keys()->diff($attendeeIds));
     }
 
     /**
-     * Remove the event from a user's calendar.
+     * Hides the event for this user only; the event is deleted for good once nobody needs it anymore.
      */
     public function hide(Event $event, User $user): void
     {
@@ -161,14 +139,12 @@ class CalendarService
             $user->id => ['hidden_at' => now()],
         ]);
 
-        if ($this->isAutomaticallyDeletable($event)) {
-            $this->deletePermanently($event);
-        }
+        $this->deleteIfAbandoned($event);
     }
 
     /**
-     * Record an attendee's response to an invitation and mark related
-     * notifications as read.
+     * Answering un-hides the event, stamps the response on the user's invitation notifications
+     * and marks them as read.
      */
     public function respond(Event $event, User $user, string $response): void
     {
@@ -182,16 +158,51 @@ class CalendarService
 
         $this->markInvitationNotificationsResponded($user, $event, $response);
 
-        if ($this->isAutomaticallyDeletable($event)) {
-            $this->deletePermanently($event);
-        }
+        $this->deleteIfAbandoned($event);
     }
 
     /**
-     * Generate a signed JWT for a Jitsi video room, or null when no secret
-     * is configured.
+     * The organizer joins as moderator. Returns null when no Jitsi secret is configured.
      */
-    public function generateJitsiToken(User $user, string $roomName, bool $isModerator = false): ?string
+    public function roomToken(User $user, Event $event): ?string
+    {
+        return $this->generateJitsiToken($user, $event->room_name, $user->id === $event->organizer_id);
+    }
+
+    /**
+     * @return EloquentCollection<int, Event>
+     */
+    private function visibleEvents(User $user, string $start, string $end): EloquentCollection
+    {
+        return Event::query()
+            ->select(['id', 'calendar_id', 'organizer_id', 'title', 'start_at', 'end_at', 'has_video'])
+            ->whereHas('calendar', fn (Builder $query) => $query->where('team_id', $user->team_id))
+            ->where(fn (Builder $query) => $query->where('organizer_id', $user->id)
+                ->orWhereHas('attendees', fn (Builder $attendees) => $attendees
+                    ->where(self::ATTENDEE_TABLE.'.user_id', $user->id)
+                    ->whereIn(self::ATTENDEE_TABLE.'.participation_status', ['accepted', 'declined'])))
+            ->whereDoesntHave('attendees', fn (Builder $attendees) => $attendees
+                ->where(self::ATTENDEE_TABLE.'.user_id', $user->id)
+                ->whereNotNull(self::ATTENDEE_TABLE.'.hidden_at'))
+            ->where('start_at', '<=', $end)
+            ->where('end_at', '>=', $start)
+            ->with(['attendees' => fn ($query) => $query->where(self::ATTENDEE_TABLE.'.user_id', $user->id)])
+            ->orderBy('start_at')
+            ->get();
+    }
+
+    /**
+     * @return EloquentCollection<int, User>
+     */
+    private function teamColleagues(User $user): EloquentCollection
+    {
+        return User::inTeam($user->team_id)
+            ->where('id', '!=', $user->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+    }
+
+    private function generateJitsiToken(User $user, string $roomName, bool $isModerator): ?string
     {
         $secret = config('services.jitsi.secret');
 
@@ -216,13 +227,8 @@ class CalendarService
         ], $secret, 'HS256');
     }
 
-    // -------------------------------------------------------------------------
-    //  Private helpers
-    // -------------------------------------------------------------------------
-
     /**
-     * Generate a unique room name for a video event, reusing an existing one
-     * when available.
+     * An existing room name is kept so links already shared keep working.
      */
     private function generateRoomName(bool $hasVideo, string $title, ?string $existingRoom = null): ?string
     {
@@ -233,11 +239,17 @@ class CalendarService
         return $existingRoom ?? Str::slug($title).'-'.Str::random(10);
     }
 
+    private function deleteIfAbandoned(Event $event): void
+    {
+        if ($this->isAbandoned($event)) {
+            $this->deletePermanently($event);
+        }
+    }
+
     /**
-     * Determine whether the event can be removed from the database: the organizer
-     * hides it and no pending or visible accepted attendee remains.
+     * An event is abandoned once the organizer has hidden it and no pending or accepted attendee still sees it.
      */
-    private function isAutomaticallyDeletable(Event $event): bool
+    private function isAbandoned(Event $event): bool
     {
         $organizerHidden = $event->attendees()
             ->where('users.id', $event->organizer_id)
@@ -248,17 +260,14 @@ class CalendarService
             return false;
         }
 
-        $active = $event->attendees()
+        $activeAttendees = $event->attendees()
             ->whereIn(self::ATTENDEE_TABLE.'.participation_status', ['accepted', 'needs_action'])
             ->whereNull(self::ATTENDEE_TABLE.'.hidden_at')
             ->count();
 
-        return $active === 0;
+        return $activeAttendees === 0;
     }
 
-    /**
-     * Delete the event and its invitations once nobody needs it anymore.
-     */
     private function deletePermanently(Event $event): void
     {
         $this->deleteInvitationNotifications($event, $event->attendees->pluck('id'));
@@ -267,7 +276,7 @@ class CalendarService
     }
 
     /**
-     * Remove the invitation notifications of an event for the given users.
+     * @param  Collection<int, int>  $userIds
      */
     private function deleteInvitationNotifications(Event $event, Collection $userIds): void
     {
@@ -282,9 +291,6 @@ class CalendarService
             ->delete();
     }
 
-    /**
-     * Mark invitation notifications as responded for a specific user and event.
-     */
     private function markInvitationNotificationsResponded(User $user, Event $event, string $response): void
     {
         $user->notifications()
@@ -300,22 +306,13 @@ class CalendarService
     }
 
     /**
-     * Restrict attendee ids to the members of the event's team.
+     * @param  list<int>  $attendeeIds
+     * @return Collection<int, int>
      */
     private function teamAttendeeIds(int $teamId, array $attendeeIds): Collection
     {
         return User::inTeam($teamId)
             ->whereIn('id', $attendeeIds)
             ->pluck('id');
-    }
-
-    /**
-     * Fetch the given team members as user models.
-     */
-    private function teamAttendees(int $teamId, Collection $ids): EloquentCollection
-    {
-        return User::inTeam($teamId)
-            ->whereIn('id', $ids)
-            ->get();
     }
 }

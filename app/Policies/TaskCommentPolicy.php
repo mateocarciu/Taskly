@@ -5,6 +5,9 @@ namespace App\Policies;
 use App\Models\TaskComment;
 use App\Models\User;
 
+/**
+ * Only the author of a comment may edit or delete it.
+ */
 class TaskCommentPolicy
 {
     /**

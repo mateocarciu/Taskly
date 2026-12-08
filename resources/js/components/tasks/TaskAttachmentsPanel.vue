@@ -3,6 +3,7 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { FileText, Paperclip, Trash2, RotateCcw, Download } from '@lucide/vue';
 import type { TaskAttachment, UnifiedAttachment } from '@/types';
 import { Badge } from '@/components/ui/badge';
+import { formatBytes } from '@/lib/utils';
 
 const props = defineProps<{
     existingAttachments?: TaskAttachment[];
@@ -36,19 +37,15 @@ onBeforeUnmount(() => {
     );
 });
 
-const formatBytes = (bytes: number, decimals = 1) => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const dm = decimals < 0 ? 0 : decimals;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
-};
-
+// SVG is never previewed inline: legacy SVG attachments are served as downloads only.
 const isImageFile = (mime: string, name: string) => {
+    if (mime === 'image/svg+xml' || /\.svg$/i.test(name)) {
+        return false;
+    }
+
     return (
         mime?.startsWith('image/') ||
-        /\.(jpg|jpeg|png|gif|webp|svg|bmp)$/i.test(name.toLowerCase())
+        /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(name.toLowerCase())
     );
 };
 

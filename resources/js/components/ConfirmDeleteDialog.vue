@@ -15,10 +15,13 @@ withDefaults(
         description: string;
         confirmText?: string;
         destructive?: boolean;
+        /** Disables the confirm button while the action is in flight. */
+        processing?: boolean;
     }>(),
     {
         confirmText: 'Delete',
         destructive: true,
+        processing: false,
     },
 );
 
@@ -42,6 +45,8 @@ const emit = defineEmits<{
                 </Button>
                 <Button
                     :variant="destructive ? 'destructive' : 'default'"
+                    :disabled="processing"
+                    :aria-busy="processing || undefined"
                     @click="emit('confirm')"
                 >
                     {{ confirmText }}

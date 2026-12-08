@@ -24,14 +24,13 @@ const isAllowedFile = (file: File): boolean => {
     const allowedTypes = [
         'application/pdf',
         'image/png',
-        'image/svg+xml',
         'image/jpeg',
         'image/jpg',
     ];
     if (allowedTypes.includes(file.type)) return true;
 
     const ext = file.name.split('.').pop()?.toLowerCase();
-    return ['pdf', 'png', 'svg', 'jpeg', 'jpg'].includes(ext || '');
+    return ['pdf', 'png', 'jpeg', 'jpg'].includes(ext || '');
 };
 
 const filterFiles = (files: File[]): File[] => {
@@ -297,7 +296,7 @@ onBeforeUnmount(() => {
                 ref="fileInputRef"
                 type="file"
                 multiple
-                accept="application/pdf,image/png,image/svg+xml,image/jpeg,image/jpg"
+                accept="application/pdf,image/png,image/jpeg,image/jpg"
                 class="hidden"
                 @change="handleFileInputChange"
             />

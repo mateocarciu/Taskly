@@ -4,9 +4,7 @@ use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/', function () {
-    return Inertia::render('Welcome');
-})->name('home');
+Route::get('/', fn () => Inertia::render('Welcome'))->name('home');
 
 Route::get('dashboard', DashboardController::class)
     ->middleware(['auth', 'verified', 'hasTeam'])
@@ -18,3 +16,4 @@ require __DIR__.'/teams.php';
 require __DIR__.'/tasks.php';
 require __DIR__.'/calendar.php';
 require __DIR__.'/notifications.php';
+require __DIR__.'/chat.php';

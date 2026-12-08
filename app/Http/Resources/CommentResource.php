@@ -2,9 +2,13 @@
 
 namespace App\Http\Resources;
 
+use App\Models\TaskComment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * @mixin TaskComment
+ */
 class CommentResource extends JsonResource
 {
     /**
@@ -25,7 +29,7 @@ class CommentResource extends JsonResource
             ],
             'replies' => $this->whenLoaded(
                 'replies',
-                fn () => CommentResource::collection($this->replies)
+                fn () => self::collection($this->replies)
             ),
         ];
     }

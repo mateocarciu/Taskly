@@ -8,11 +8,10 @@ use App\Http\Requests\ColumnUpdateRequest;
 use App\Models\Column;
 use App\Services\ColumnService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 
 class ColumnController extends Controller
 {
-    public function __construct(private ColumnService $columnService) {}
+    public function __construct(private readonly ColumnService $columnService) {}
 
     public function store(ColumnStoreRequest $request): RedirectResponse
     {
@@ -30,7 +29,7 @@ class ColumnController extends Controller
         return back();
     }
 
-    public function destroy(Request $request, Column $column): RedirectResponse
+    public function destroy(Column $column): RedirectResponse
     {
         $this->authorize('delete', $column);
 
@@ -43,7 +42,7 @@ class ColumnController extends Controller
     {
         $this->authorize('updateSequence', $column);
 
-        $this->columnService->updateSequence($column, $request->validated()['order']);
+        $this->columnService->updateSequence($column, $request->validated('order'));
 
         return back();
     }

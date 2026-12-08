@@ -18,11 +18,17 @@ class NotifyTaskAssignee implements ShouldQueue
      */
     public int $tries = 3;
 
+    /**
+     * Create a new job instance.
+     */
     public function __construct(
         public Task $task,
         public User $actor,
     ) {}
 
+    /**
+     * Nobody is notified for a self-assignment.
+     */
     public function handle(): void
     {
         if (empty($this->task->assigned_to) || $this->task->assigned_to === $this->actor->id) {

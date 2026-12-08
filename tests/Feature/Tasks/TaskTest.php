@@ -1,11 +1,15 @@
 <?php
 
+use App\Models\Attachment;
 use App\Models\Column;
 use App\Models\Task;
 use App\Models\TaskComment;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->team = Team::factory()->create();
@@ -217,6 +221,24 @@ describe('store', function () {
         ]);
     });
 
+    test('rejects an assignee or creator outside the user team', function () {
+        $outsider = User::factory()->create(['team_id' => $this->otherTeam->id]);
+        TeamMembership::create(['team_id' => $this->otherTeam->id, 'user_id' => $outsider->id]);
+
+        $this->actingAs($this->user)
+            ->post(route('tasks.store'), [
+                'title' => 'New task',
+                'assigned_to' => $outsider->id,
+                'created_by' => $outsider->id,
+            ])
+            ->assertSessionHasErrors([
+                'assigned_to' => 'The selected user is not part of this team.',
+                'created_by' => 'The selected user is not part of this team.',
+            ]);
+
+        $this->assertDatabaseMissing('tasks', ['title' => 'New task']);
+    });
+
     test('validates required fields', function () {
         $this->actingAs($this->user)
             ->post(route('tasks.store'), [])
@@ -301,6 +323,39 @@ describe('update', function () {
         ]);
     });
 
+    test('removes attachments of the task being updated', function () {
+        Storage::fake('local');
+        $task = Task::factory()->create(['team_id' => $this->team->id]);
+        $attachment = taskAttachment($task, $this->user);
+
+        $this->actingAs($this->user)
+            ->put(route('tasks.update', $task), [
+                'title' => 'Cleanup',
+                'removed_attachment_ids' => [$attachment->id],
+            ])
+            ->assertRedirect();
+
+        expect(Attachment::find($attachment->id))->toBeNull();
+        Storage::disk('local')->assertMissing($attachment->path);
+    });
+
+    test('cannot remove an attachment of another team task through removed_attachment_ids', function () {
+        Storage::fake('local');
+        $task = Task::factory()->create(['team_id' => $this->team->id]);
+        $foreignTask = Task::factory()->create(['team_id' => $this->otherTeam->id]);
+        $foreignAttachment = taskAttachment($foreignTask, User::factory()->create());
+
+        $this->actingAs($this->user)
+            ->put(route('tasks.update', $task), [
+                'title' => 'Sneaky',
+                'removed_attachment_ids' => [$foreignAttachment->id],
+            ])
+            ->assertRedirect();
+
+        expect(Attachment::find($foreignAttachment->id))->not->toBeNull();
+        Storage::disk('local')->assertExists($foreignAttachment->path);
+    });
+
     test('records assigned event when assignment changes', function () {
         $task = Task::factory()->create([
             'team_id' => $this->team->id,
@@ -333,6 +388,19 @@ describe('destroy', function () {
             ->assertRedirect();
 
         $this->assertDatabaseMissing('tasks', ['id' => $task->id]);
+    });
+
+    test('deleting a task deletes its attachments and their files', function () {
+        Storage::fake('local');
+        $task = Task::factory()->create(['team_id' => $this->team->id]);
+        $attachment = taskAttachment($task, $this->user);
+
+        $this->actingAs($this->user)
+            ->delete(route('tasks.destroy', $task))
+            ->assertRedirect();
+
+        expect(Attachment::find($attachment->id))->toBeNull();
+        Storage::disk('local')->assertMissing($attachment->path);
     });
 
     test('cannot delete a task from another team', function () {
@@ -454,3 +522,98 @@ describe('comments', function () {
         ]);
     });
 });
+
+describe('attachments', function () {
+    test('svg task attachments are served as downloads, never inline', function () {
+        Storage::fake('local');
+        $task = Task::factory()->create(['team_id' => $this->team->id]);
+        $attachment = taskAttachment($task, $this->user, 'diagram.svg', 'image/svg+xml', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+        $response = $this->actingAs($this->user)
+            ->get(route('attachments.show', $attachment->id))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/octet-stream')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+
+        expect($response->headers->get('Content-Disposition'))->toStartWith('attachment;')
+            ->toContain('diagram.svg');
+    });
+
+    test('svg uploads are rejected when creating a task', function () {
+        Storage::fake('local');
+        Column::create(['team_id' => $this->team->id, 'name' => 'To Do', 'order' => 1]);
+        $svg = UploadedFile::fake()->createWithContent('diagram.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+        $this->actingAs($this->user)
+            ->post(route('tasks.store'), [
+                'title' => 'With svg',
+                'attachments' => [$svg],
+            ])
+            ->assertSessionHasErrors('attachments.0');
+
+        $this->assertDatabaseMissing('tasks', ['title' => 'With svg']);
+        expect(Attachment::query()->count())->toBe(0);
+    });
+
+    test('svg uploads are rejected when updating a task', function () {
+        Storage::fake('local');
+        $task = Task::factory()->create(['team_id' => $this->team->id]);
+        $svg = UploadedFile::fake()->createWithContent('diagram.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+
+        $this->actingAs($this->user)
+            ->put(route('tasks.update', $task), [
+                'title' => 'With svg',
+                'attachments' => [$svg],
+            ])
+            ->assertSessionHasErrors('attachments.0');
+
+        expect($task->attachments()->count())->toBe(0);
+    });
+
+    test('png task attachments are served inline', function () {
+        Storage::fake('local');
+        $task = Task::factory()->create(['team_id' => $this->team->id]);
+        $attachment = taskAttachment($task, $this->user, 'shot.png', 'image/png');
+
+        $response = $this->actingAs($this->user)
+            ->get(route('attachments.show', $attachment->id))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Content-Security-Policy', 'sandbox');
+
+        expect($response->headers->get('Content-Disposition'))->toStartWith('inline;');
+    });
+
+    test('task attachments can be deleted by team members but not by outsiders', function () {
+        Storage::fake('local');
+        $task = Task::factory()->create(['team_id' => $this->team->id]);
+        $attachment = taskAttachment($task, $this->user);
+        $outsider = User::factory()->create(['team_id' => $this->otherTeam->id]);
+        TeamMembership::create(['team_id' => $this->otherTeam->id, 'user_id' => $outsider->id]);
+
+        $this->actingAs($outsider)
+            ->deleteJson(route('attachments.destroy', $attachment->id))
+            ->assertForbidden();
+
+        $this->actingAs($this->user)
+            ->deleteJson(route('attachments.destroy', $attachment->id))
+            ->assertNoContent();
+
+        expect(Attachment::find($attachment->id))->toBeNull();
+        Storage::disk('local')->assertMissing($attachment->path);
+    });
+});
+
+function taskAttachment(Task $task, User $uploader, string $filename = 'brief.pdf', string $mimeType = 'application/pdf', string $content = 'file'): Attachment
+{
+    $path = 'attachments/'.Str::uuid().'-'.$filename;
+    Storage::disk('local')->put($path, $content);
+
+    return $task->attachments()->create([
+        'user_id' => $uploader->id,
+        'path' => $path,
+        'filename' => $filename,
+        'mime_type' => $mimeType,
+        'size' => strlen($content),
+    ]);
+}

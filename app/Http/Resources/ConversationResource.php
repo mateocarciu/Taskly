@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class ConversationResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     *
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $user = $request->user();
+
+        $participant = null;
+        if ($this->pivot instanceof Model) {
+            $participant = $this->pivot;
+        } elseif ($user) {
+            $participant = $this->relationLoaded('participants')
+                ? $this->participants->firstWhere('user_id', $user->id)
+                : $this->participants()->where('user_id', $user->id)->first();
+        }
+
+        return [
+            'id' => $this->id,
+            'type' => $this->type,
+            'name' => $this->name,
+            'description' => $this->description,
+            'is_private' => (bool) $this->is_private,
+            'team_id' => $this->team_id,
+            'created_by' => $this->created_by,
+            'created_at' => $this->created_at->toIso8601String(),
+            'team' => $this->whenLoaded('team', fn () => $this->team ? [
+                'id' => $this->team->id,
+                'name' => $this->team->name,
+            ] : null),
+            'participants' => $this->whenLoaded('users', fn () => $this->users->map(fn (User $participantUser) => [
+                'id' => $participantUser->id,
+                'name' => $participantUser->name,
+                'role' => $participantUser->pivot?->role ?? 'member',
+            ])->values()),
+            'latest_message' => $this->whenLoaded('latestMessage', fn () => $this->latestMessage
+                ? MessageResource::make($this->latestMessage)->resolve($request)
+                : null),
+            'unread_count' => $this->when(
+                isset($this->unread_count),
+                fn () => (int) $this->unread_count
+            ),
+            'is_muted' => (bool) ($participant?->is_muted ?? false),
+            'last_read_message_id' => $participant?->last_read_message_id ?? null,
+        ];
+    }
+}

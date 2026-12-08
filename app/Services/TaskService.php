@@ -3,22 +3,30 @@
 namespace App\Services;
 
 use App\Jobs\NotifyTaskAssignee;
+use App\Models\Attachment;
 use App\Models\Column;
 use App\Models\Tag;
 use App\Models\Task;
-use App\Models\TaskAttachment;
 use App\Models\User;
 use App\Notifications\TaskAssigned;
 use App\Notifications\TaskCommented;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class TaskService
 {
+    private const TASKS_PER_COLUMN_PAGE = 10;
+
+    public function __construct(private readonly AttachmentService $attachmentService) {}
+
     /**
-     * Gather all the data needed to render the Kanban board.
+     * Each column carries the first page of its (filtered) tasks as its "tasks" relation.
      *
+     * @param  array{search?: ?string, assignee_id?: ?string, tag_ids?: ?list<int>, due_date?: ?string}  $filters
      * @return array{columns: Collection<int, Column>, teamMembers: Collection<int, User>, tags: Collection<int, Tag>}
      */
     public function indexData(User $user, array $filters = []): array
@@ -28,40 +36,32 @@ class TaskService
             ->orderBy('order')
             ->get();
 
-        $columns->each(function (Column $column) use ($filters) {
-            $column->setRelation(
-                'tasks',
-                $column->tasks()
-                    ->with([
-                        'creator:id,name',
-                        'assignee:id,name',
-                        'tags:id,name,color',
-                    ])
-                    ->filter($filters)
-                    ->orderBy('order')
-                    ->paginate(10)
-            );
-        });
-
-        $teamMembers = User::inTeam($user->team_id)
-            ->orderBy('name')
-            ->get(['id', 'name']);
-
-        $tags = Tag::query()
-            ->where('team_id', $user->team_id)
-            ->orderBy('name')
-            ->get(['id', 'name', 'color']);
+        $columns->each(fn (Column $column) => $column->setRelation('tasks', $this->paginateColumnTasks($column, $filters)));
 
         return [
             'columns' => $columns,
-            'teamMembers' => $teamMembers,
-            'tags' => $tags,
+            'teamMembers' => User::inTeam($user->team_id)->orderBy('name')->get(['id', 'name']),
+            'tags' => Tag::query()->where('team_id', $user->team_id)->orderBy('name')->get(['id', 'name', 'color']),
         ];
     }
 
     /**
-     * Eager-load the relations needed to display a task's details.
+     * @param  array{search?: ?string, assignee_id?: ?string, tag_ids?: ?list<int>, due_date?: ?string}  $filters
+     * @return LengthAwarePaginator<int, Task>
      */
+    public function paginateColumnTasks(Column $column, array $filters): LengthAwarePaginator
+    {
+        return $column->tasks()
+            ->with([
+                'creator:id,name',
+                'assignee:id,name',
+                'tags:id,name,color',
+            ])
+            ->filter($filters)
+            ->orderBy('order')
+            ->paginate(self::TASKS_PER_COLUMN_PAGE);
+    }
+
     public function loadDetails(Task $task): Task
     {
         return $task->load([
@@ -69,48 +69,46 @@ class TaskService
             'creator:id,name',
             'assignee:id,name',
             'tags:id,name,color',
-            'taskAttachments',
+            'attachments',
             'events.actor:id,name',
         ]);
     }
 
     /**
-     * Create a new task.
+     * The task goes on top of the given column (or the team's first column), and
+     * its "created" and "assigned" events are recorded. The assignee is notified
+     * through a queued job.
+     *
+     * @param  array{title: string, description?: ?string, due_date?: ?string, created_by?: ?int, assigned_to?: ?int, tag_ids?: list<int>, column_id?: ?int, attachments?: list<UploadedFile>}  $data
      */
     public function createTask(array $data, User $user): Task
     {
         $columnId = $data['column_id'] ?? null;
         $tagIds = $data['tag_ids'] ?? null;
+        $newFiles = $data['attachments'] ?? [];
+        unset($data['column_id'], $data['tag_ids'], $data['attachments']);
 
         if (! $columnId) {
             $columnId = Column::where('team_id', $user->team_id)->orderBy('order')->value('id');
         }
 
         Task::where('column_id', $columnId)->increment('order');
-        $order = 0;
-
-        $newFiles = $data['attachments'] ?? [];
-        unset($data['column_id'], $data['tag_ids'], $data['attachments']);
 
         $columnName = Column::query()->where('id', $columnId)->value('name');
 
-        $task = DB::transaction(function () use ($data, $user, $columnId, $order, $columnName, $tagIds, $newFiles) {
-            $task = Task::create(array_merge($data, [
+        $task = DB::transaction(function () use ($data, $user, $columnId, $columnName, $tagIds, $newFiles) {
+            $task = Task::create([
+                ...$data,
                 'team_id' => $user->team_id,
                 'created_by' => $data['created_by'] ?? $user->id,
                 'column_id' => $columnId,
-                'order' => $order,
-                'column_updated_at' => now(), // Initialize column timing
-            ]));
+                'order' => 0,
+                'column_updated_at' => now(),
+            ]);
 
-            $task->events()->create([
-                'team_id' => $task->team_id,
-                'actor_id' => $user->id,
-                'type' => 'created',
-                'metadata' => [
-                    'column_id' => $columnId,
-                    'column_name' => $columnName,
-                ],
+            $this->recordEvent($task, $user, 'created', [
+                'column_id' => $columnId,
+                'column_name' => $columnName,
             ]);
 
             if ($tagIds !== null) {
@@ -118,45 +116,30 @@ class TaskService
             }
 
             if (! empty($task->assigned_to)) {
-                $assignedUserName = User::query()->where('id', $task->assigned_to)->value('name');
-
-                $task->events()->create([
-                    'team_id' => $task->team_id,
-                    'actor_id' => $user->id,
-                    'type' => 'assigned',
-                    'metadata' => [
-                        'assigned_to' => $task->assigned_to,
-                        'assigned_to_name' => $assignedUserName,
-                    ],
+                $this->recordEvent($task, $user, 'assigned', [
+                    'assigned_to' => $task->assigned_to,
+                    'assigned_to_name' => $this->userName($task->assigned_to),
                 ]);
             }
 
-            foreach ($newFiles as $file) {
-                $path = $file->store('attachments', 'local');
-
-                TaskAttachment::create([
-                    'team_id' => $user->team_id,
-                    'task_id' => $task->id,
-                    'user_id' => $user->id,
-                    'path' => $path,
-                    'filename' => $file->getClientOriginalName(),
-                    'mime_type' => $file->getMimeType(),
-                    'size' => $file->getSize(),
-                ]);
-            }
+            $this->attachmentService->store($task, $newFiles, $user);
 
             return $task;
         });
 
-        $this->dispatchAssigneeNotification($task, $user);
+        NotifyTaskAssignee::dispatch($task, $user);
 
         return $task;
     }
 
     /**
-     * Update an existing task.
+     * A change of assignee is recorded as an "assigned" event and notifies the
+     * new assignee. Removed attachment ids are scoped to this task, so ids that
+     * belong to other tasks (or teams) are ignored.
+     *
+     * @param  array{title?: string, description?: ?string, due_date?: ?string, created_by?: ?int, assigned_to?: ?int, tag_ids?: list<int>, attachments?: list<UploadedFile>, removed_attachment_ids?: list<string>}  $data
      */
-    public function updateTask(Task $task, array $data, User $actor): bool
+    public function updateTask(Task $task, array $data, User $actor): void
     {
         $oldAssignedTo = $task->assigned_to;
         $tagIds = $data['tag_ids'] ?? null;
@@ -164,147 +147,145 @@ class TaskService
         $removedIds = $data['removed_attachment_ids'] ?? [];
         unset($data['tag_ids'], $data['attachments'], $data['removed_attachment_ids']);
 
-        $updated = $task->update($data);
-
-        if (! $updated) {
-            return false;
+        if (! $task->update($data)) {
+            return;
         }
 
-        // Sync tags if provided
         if ($tagIds !== null) {
             $task->tags()->sync($tagIds);
         }
 
         if (array_key_exists('assigned_to', $data) && $oldAssignedTo !== $task->assigned_to) {
-            $assignedUserName = $task->assigned_to
-                ? User::query()->where('id', $task->assigned_to)->value('name')
-                : null;
-
-            $task->events()->create([
-                'team_id' => $task->team_id,
-                'actor_id' => $actor->id,
-                'type' => 'assigned',
-                'metadata' => [
-                    'assigned_to' => $task->assigned_to,
-                    'assigned_to_name' => $assignedUserName,
-                    'previous_assigned_to' => $oldAssignedTo,
-                ],
+            $this->recordEvent($task, $actor, 'assigned', [
+                'assigned_to' => $task->assigned_to,
+                'assigned_to_name' => $task->assigned_to ? $this->userName($task->assigned_to) : null,
+                'previous_assigned_to' => $oldAssignedTo,
             ]);
 
-            $this->dispatchAssigneeNotification($task, $actor);
+            NotifyTaskAssignee::dispatch($task, $actor);
         }
 
         if (! empty($removedIds)) {
-            $toRemove = TaskAttachment::whereIn('id', $removedIds)
-                ->where('team_id', $actor->team_id)
-                ->get();
-
-            foreach ($toRemove as $attachment) {
-                Storage::disk('local')->delete($attachment->path);
-                $attachment->delete();
-            }
+            $task->attachments()
+                ->whereIn('id', $removedIds)
+                ->get()
+                ->each(fn (Attachment $attachment) => $this->attachmentService->delete($attachment));
         }
 
-        foreach ($newFiles as $file) {
-            $path = $file->store('attachments', 'local');
-
-            TaskAttachment::create([
-                'team_id' => $actor->team_id,
-                'task_id' => $task->id,
-                'user_id' => $actor->id,
-                'path' => $path,
-                'filename' => $file->getClientOriginalName(),
-                'mime_type' => $file->getMimeType(),
-                'size' => $file->getSize(),
-            ]);
-        }
-
-        return true;
+        $this->attachmentService->store($task, $newFiles, $actor);
     }
 
     /**
-     * Update the sequence and column of a task inside the Kanban board.
+     * Moving to another column accumulates the time spent in the old column,
+     * restarts the column timer and records a "moved" event.
      */
     public function updateSequence(Task $task, int $newColumnId, int $newOrder, User $actor): void
     {
         $oldColumnId = $task->column_id;
-        $oldOrder = $task->order;
         $isDifferentColumn = $oldColumnId != $newColumnId;
         $columnNames = Column::query()
             ->whereIn('id', [$oldColumnId, $newColumnId])
             ->pluck('name', 'id');
 
-        DB::transaction(function () use ($task, $newColumnId, $newOrder, $oldColumnId, $oldOrder, $isDifferentColumn, $actor, $columnNames) {
-            if (! $isDifferentColumn) {
-                // Moving within the same column
-                if ($oldOrder < $newOrder) {
-                    Task::where('column_id', $newColumnId)
-                        ->whereBetween('order', [$oldOrder + 1, $newOrder])
-                        ->decrement('order');
-                } elseif ($oldOrder > $newOrder) {
-                    Task::where('column_id', $newColumnId)
-                        ->whereBetween('order', [$newOrder, $oldOrder - 1])
-                        ->increment('order');
-                }
+        DB::transaction(function () use ($task, $newColumnId, $newOrder, $oldColumnId, $isDifferentColumn, $actor, $columnNames) {
+            if ($isDifferentColumn) {
+                $this->shiftForColumnChange($oldColumnId, $task->order, $newColumnId, $newOrder);
             } else {
-                // Moving to a different column
-                Task::where('column_id', $oldColumnId)
-                    ->where('order', '>', $oldOrder)
-                    ->decrement('order');
-
-                Task::where('column_id', $newColumnId)
-                    ->where('order', '>=', $newOrder)
-                    ->increment('order');
+                $this->shiftWithinColumn($newColumnId, $task->order, $newOrder);
             }
 
-            $updateData = [
+            $task->update([
                 'column_id' => $newColumnId,
                 'order' => $newOrder,
-            ];
-
-            // If it moved to a new column, reset its timer and accumulate the history
-            if ($isDifferentColumn) {
-                $timeInOldColumn = $task->column_updated_at ? (int) abs($task->column_updated_at->diffInSeconds(now())) : 0;
-                $history = $task->time_spent_in_columns ?? [];
-                $history[$oldColumnId] = ($history[$oldColumnId] ?? 0) + $timeInOldColumn;
-
-                $updateData['time_spent_in_columns'] = $history;
-                $updateData['column_updated_at'] = now();
-            }
-
-            $task->update($updateData);
+                ...($isDifferentColumn ? $this->columnTimerReset($task, $oldColumnId) : []),
+            ]);
 
             if ($isDifferentColumn) {
-                $task->events()->create([
-                    'team_id' => $task->team_id,
-                    'actor_id' => $actor->id,
-                    'type' => 'moved',
-                    'metadata' => [
-                        'from_column_id' => $oldColumnId,
-                        'from_column_name' => $columnNames[$oldColumnId] ?? null,
-                        'to_column_id' => $newColumnId,
-                        'to_column_name' => $columnNames[$newColumnId] ?? null,
-                    ],
+                $this->recordEvent($task, $actor, 'moved', [
+                    'from_column_id' => $oldColumnId,
+                    'from_column_name' => $columnNames[$oldColumnId] ?? null,
+                    'to_column_id' => $newColumnId,
+                    'to_column_name' => $columnNames[$newColumnId] ?? null,
                 ]);
             }
         });
     }
 
     /**
-     * Delete a task.
+     * Also removes the task's notifications and its attachment files, which no
+     * foreign key cascades. Files are deleted once the transaction has committed.
      */
-    public function deleteTask(Task $task): ?bool
+    public function deleteTask(Task $task): void
     {
-        DB::table('notifications')
-            ->whereIn('type', [TaskAssigned::class, TaskCommented::class])
-            ->where('data->task_id', $task->id)
-            ->delete();
+        $attachmentPaths = DB::transaction(function () use ($task) {
+            DB::table('notifications')
+                ->whereIn('type', [TaskAssigned::class, TaskCommented::class])
+                ->where('data->task_id', $task->id)
+                ->delete();
 
-        return $task->delete();
+            $attachmentPaths = Attachment::deleteFor(Task::class, [$task->id]);
+
+            $task->delete();
+
+            return $attachmentPaths;
+        });
+
+        Storage::disk('local')->delete($attachmentPaths);
     }
 
-    private function dispatchAssigneeNotification(Task $task, User $actor): void
+    private function shiftWithinColumn(int $columnId, int $oldOrder, int $newOrder): void
     {
-        NotifyTaskAssignee::dispatch($task, $actor);
+        if ($oldOrder < $newOrder) {
+            Task::where('column_id', $columnId)
+                ->whereBetween('order', [$oldOrder + 1, $newOrder])
+                ->decrement('order');
+        } elseif ($oldOrder > $newOrder) {
+            Task::where('column_id', $columnId)
+                ->whereBetween('order', [$newOrder, $oldOrder - 1])
+                ->increment('order');
+        }
+    }
+
+    private function shiftForColumnChange(?int $oldColumnId, int $oldOrder, int $newColumnId, int $newOrder): void
+    {
+        Task::where('column_id', $oldColumnId)
+            ->where('order', '>', $oldOrder)
+            ->decrement('order');
+
+        Task::where('column_id', $newColumnId)
+            ->where('order', '>=', $newOrder)
+            ->increment('order');
+    }
+
+    /**
+     * @return array{time_spent_in_columns: array<int, int>, column_updated_at: Carbon}
+     */
+    private function columnTimerReset(Task $task, ?int $oldColumnId): array
+    {
+        $history = $task->time_spent_in_columns ?? [];
+        $history[$oldColumnId] = ($history[$oldColumnId] ?? 0) + $task->secondsInCurrentColumn();
+
+        return [
+            'time_spent_in_columns' => $history,
+            'column_updated_at' => now(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $metadata
+     */
+    private function recordEvent(Task $task, User $actor, string $type, array $metadata): void
+    {
+        $task->events()->create([
+            'team_id' => $task->team_id,
+            'actor_id' => $actor->id,
+            'type' => $type,
+            'metadata' => $metadata,
+        ]);
+    }
+
+    private function userName(int $userId): ?string
+    {
+        return User::query()->where('id', $userId)->value('name');
     }
 }

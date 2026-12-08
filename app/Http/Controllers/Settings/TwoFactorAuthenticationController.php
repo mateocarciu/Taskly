@@ -13,7 +13,7 @@ use Laravel\Fortify\Features;
 class TwoFactorAuthenticationController extends Controller implements HasMiddleware
 {
     /**
-     * Get the middleware that should be assigned to the controller.
+     * @return list<Middleware>
      */
     public static function middleware(): array
     {
@@ -22,9 +22,6 @@ class TwoFactorAuthenticationController extends Controller implements HasMiddlew
             : [];
     }
 
-    /**
-     * Show the user's two-factor authentication settings page.
-     */
     public function show(TwoFactorAuthenticationRequest $request): Response
     {
         $request->ensureStateIsValid();

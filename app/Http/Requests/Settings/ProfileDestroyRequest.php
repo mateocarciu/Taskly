@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
@@ -21,17 +22,15 @@ class ProfileDestroyRequest extends FormRequest
     }
 
     /**
-     * Get the "after" validation callables for the request.
+     * An owner has to hand over ownership before they can delete their account.
      *
-     * @return array<int, \Closure(Validator): void>
+     * @return list<Closure(Validator): void>
      */
     public function after(): array
     {
         return [
             function (Validator $validator): void {
-                $user = $this->user();
-
-                if ($user->isOwner()) {
+                if ($this->user()->isOwner()) {
                     $validator->errors()->add('password', 'You must transfer ownership to another user before deleting your account.');
                 }
             },

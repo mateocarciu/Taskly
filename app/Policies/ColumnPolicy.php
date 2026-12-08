@@ -8,11 +8,11 @@ use App\Models\User;
 class ColumnPolicy
 {
     /**
-     * Determine whether the user can view any models.
+     * Only owners and admins may open the column settings page.
      */
-    public function viewAny(User $user): bool
+    public function manageSettings(User $user): bool
     {
-        return $user->hasActiveTeam();
+        return $user->isPrivileged();
     }
 
     /**
@@ -24,19 +24,11 @@ class ColumnPolicy
     }
 
     /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user): bool
-    {
-        return $user->hasActiveTeam();
-    }
-
-    /**
      * Determine whether the user can update the model.
      */
     public function update(User $user, Column $column): bool
     {
-        return $user->isPrivileged() && $user->canAccessTeam($column->team_id);
+        return $this->canManage($user, $column);
     }
 
     /**
@@ -44,13 +36,21 @@ class ColumnPolicy
      */
     public function delete(User $user, Column $column): bool
     {
-        return $user->isPrivileged() && $user->canAccessTeam($column->team_id);
+        return $this->canManage($user, $column);
     }
 
     /**
      * Determine whether the user can update the sequence of the model.
      */
     public function updateSequence(User $user, Column $column): bool
+    {
+        return $this->canManage($user, $column);
+    }
+
+    /**
+     * Only owners and admins may reshape the board.
+     */
+    private function canManage(User $user, Column $column): bool
     {
         return $user->isPrivileged() && $user->canAccessTeam($column->team_id);
     }

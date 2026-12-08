@@ -5,30 +5,17 @@ namespace App\Policies;
 use App\Models\Task;
 use App\Models\User;
 
+/**
+ * Every member of the task's team has full access to it.
+ */
 class TaskPolicy
 {
-    /**
-     * Determine whether the user can view any models.
-     */
-    public function viewAny(User $user): bool
-    {
-        return $user->hasActiveTeam();
-    }
-
     /**
      * Determine whether the user can view the model.
      */
     public function view(User $user, Task $task): bool
     {
         return $user->canAccessTeam($task->team_id);
-    }
-
-    /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user): bool
-    {
-        return $user->hasActiveTeam();
     }
 
     /**
