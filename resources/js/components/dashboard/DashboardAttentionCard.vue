@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import ScrollDownButton from '@/components/ScrollDownButton.vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDate } from '@/composables/useDateFormatter';
 import { Link } from '@inertiajs/vue3';
 import type { DashboardTaskStat } from '@/types/index';
-import { ChevronDown } from '@lucide/vue';
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{
@@ -35,6 +35,12 @@ watch(
     },
     { immediate: true },
 );
+
+const scrollToBottom = (): void => {
+    const element = attentionScrollEl.value;
+
+    element?.scrollTo({ top: element.scrollHeight, behavior: 'smooth' });
+};
 
 onMounted(() => {
     updateAttentionScrollHint();
@@ -92,17 +98,13 @@ onBeforeUnmount(() => {
                     No urgent task right now.
                 </p>
 
-                <div
-                    v-if="showAttentionScrollHint"
-                    class="pointer-events-none sticky bottom-0 flex justify-center bg-linear-to-b from-transparent to-background/80 px-3 py-3 sm:px-4"
+                <ScrollDownButton
+                    :visible="showAttentionScrollHint"
+                    class="sticky bottom-0 bg-linear-to-b from-transparent to-background/80 px-3 py-3 sm:px-4"
+                    @click="scrollToBottom"
                 >
-                    <div
-                        class="flex items-center gap-1 rounded-full border bg-background/95 px-3 py-2 text-xs font-medium text-muted-foreground shadow-lg backdrop-blur"
-                    >
-                        <ChevronDown class="size-3.5" />
-                        <span>More below</span>
-                    </div>
-                </div>
+                    More below
+                </ScrollDownButton>
             </div>
         </CardContent>
     </Card>
