@@ -55,7 +55,7 @@ const buttonClass =
         to an always-visible "more" button whose menu holds every action.
     -->
     <div
-        class="pointer-events-none absolute -top-3 right-4 z-10 flex items-center gap-0.5 rounded-lg border border-border bg-background/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity group-focus-within/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 sm:right-6 pointer-coarse:pointer-events-auto pointer-coarse:top-0.5 pointer-coarse:border-transparent pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none pointer-coarse:backdrop-blur-none"
+        class="pointer-events-none absolute -top-3 right-4 z-10 flex items-center gap-0.5 rounded-lg border border-border bg-background p-0.5 opacity-0 shadow-sm transition-opacity group-focus-within/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 sm:right-6 pointer-coarse:pointer-events-auto pointer-coarse:top-0.5 pointer-coarse:border-transparent pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:shadow-none"
         :class="{
             'pointer-events-auto opacity-100':
                 isMenuOpen || isReactionPickerOpen,

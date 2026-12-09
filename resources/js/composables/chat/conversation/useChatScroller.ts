@@ -8,6 +8,8 @@ const JUMP_BUTTON_THRESHOLD_PX = 400;
 /** Within this distance of the top (or of overflowing), older pages are loaded. */
 const LOAD_OLDER_THRESHOLD_PX = 300;
 const HIGHLIGHT_DURATION_MS = 2000;
+/** Beyond this many viewport heights from the bottom, scrolling to it jumps instead of animating. */
+const SMOOTH_SCROLL_MAX_SCREENS = 2;
 
 /**
  * Scroll behaviour of a bottom-anchored message log: tracks whether the view is
@@ -59,7 +61,15 @@ export function useChatScroller(
         const element = scroller.value;
         if (!element) return;
 
-        element.scrollTo({ top: element.scrollHeight, behavior });
+        const distance =
+            element.scrollHeight - element.scrollTop - element.clientHeight;
+        const isFar =
+            distance > element.clientHeight * SMOOTH_SCROLL_MAX_SCREENS;
+
+        element.scrollTo({
+            top: element.scrollHeight,
+            behavior: isFar ? 'auto' : behavior,
+        });
         isPinnedToBottom.value = true;
         isFarFromBottom.value = false;
     };
