@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import ParagraphPreviewNodeView from '@/components/tasks/ParagraphPreviewNodeView.vue';
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { Paragraph } from '@tiptap/extension-paragraph';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -215,82 +220,128 @@ onBeforeUnmount(() => {
         <div
             class="flex flex-wrap items-center gap-1 border-b border-input p-2"
         >
-            <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                :class="editor?.isActive('paragraph') ? 'bg-accent' : ''"
-                @click="editor?.chain().focus().setParagraph().run()"
-                title="Paragraph"
-            >
-                <Pilcrow class="size-4" />
-            </Button>
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        :class="
+                            editor?.isActive('paragraph') ? 'bg-accent' : ''
+                        "
+                        @click="editor?.chain().focus().setParagraph().run()"
+                        aria-label="Paragraph"
+                    >
+                        <Pilcrow class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Paragraph</TooltipContent>
+            </Tooltip>
 
-            <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                :class="editor?.isActive('bold') ? 'bg-accent' : ''"
-                @click="editor?.chain().focus().toggleBold().run()"
-                title="Bold"
-            >
-                <Bold class="size-4" />
-            </Button>
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        :class="editor?.isActive('bold') ? 'bg-accent' : ''"
+                        @click="editor?.chain().focus().toggleBold().run()"
+                        aria-label="Bold"
+                    >
+                        <Bold class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Bold</TooltipContent>
+            </Tooltip>
 
-            <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                :class="editor?.isActive('italic') ? 'bg-accent' : ''"
-                @click="editor?.chain().focus().toggleItalic().run()"
-                title="Italic"
-            >
-                <Italic class="size-4" />
-            </Button>
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        :class="editor?.isActive('italic') ? 'bg-accent' : ''"
+                        @click="editor?.chain().focus().toggleItalic().run()"
+                        aria-label="Italic"
+                    >
+                        <Italic class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Italic</TooltipContent>
+            </Tooltip>
 
-            <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                :class="editor?.isActive('bulletList') ? 'bg-accent' : ''"
-                @click="editor?.chain().focus().toggleBulletList().run()"
-                title="Bullet list"
-            >
-                <List class="size-4" />
-            </Button>
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        :class="
+                            editor?.isActive('bulletList') ? 'bg-accent' : ''
+                        "
+                        @click="
+                            editor?.chain().focus().toggleBulletList().run()
+                        "
+                        aria-label="Bullet list"
+                    >
+                        <List class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Bullet list</TooltipContent>
+            </Tooltip>
 
-            <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                :class="editor?.isActive('orderedList') ? 'bg-accent' : ''"
-                @click="editor?.chain().focus().toggleOrderedList().run()"
-                title="Numbered list"
-            >
-                <ListOrdered class="size-4" />
-            </Button>
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        :class="
+                            editor?.isActive('orderedList') ? 'bg-accent' : ''
+                        "
+                        @click="
+                            editor?.chain().focus().toggleOrderedList().run()
+                        "
+                        aria-label="Numbered list"
+                    >
+                        <ListOrdered class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Numbered list</TooltipContent>
+            </Tooltip>
 
-            <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                :class="editor?.isActive('codeBlock') ? 'bg-accent' : ''"
-                @click="editor?.chain().focus().toggleCodeBlock().run()"
-                title="Code block"
-            >
-                <Code2 class="size-4" />
-            </Button>
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        :class="
+                            editor?.isActive('codeBlock') ? 'bg-accent' : ''
+                        "
+                        @click="editor?.chain().focus().toggleCodeBlock().run()"
+                        aria-label="Code block"
+                    >
+                        <Code2 class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Code block</TooltipContent>
+            </Tooltip>
 
-            <Button
-                v-if="props.showAttachments"
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                title="Attach file or image"
-                @click="triggerFileInput"
-            >
-                <Paperclip class="size-4" />
-            </Button>
+            <Tooltip v-if="props.showAttachments">
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Attach file or image"
+                        @click="triggerFileInput"
+                    >
+                        <Paperclip class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>Attach file or image</TooltipContent>
+            </Tooltip>
 
             <input
                 ref="fileInputRef"

@@ -35,6 +35,7 @@ const emit = defineEmits<{
 
 const isMenuOpen = ref(false);
 const isReactionPickerOpen = ref(false);
+const actionsAnchor = ref<HTMLElement>();
 
 const react = (emoji: string) => {
     isReactionPickerOpen.value = false;
@@ -109,63 +110,71 @@ const buttonClass =
             <TooltipContent side="top">Reply</TooltipContent>
         </Tooltip>
 
-        <DropdownMenu v-model:open="isMenuOpen">
-            <DropdownMenuTrigger as-child>
-                <button
-                    type="button"
-                    :class="[
-                        buttonClass,
-                        'data-[state=open]:bg-accent data-[state=open]:text-foreground',
-                    ]"
-                    aria-label="Message actions"
-                >
-                    <MoreHorizontal class="size-3.5" />
-                </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-                align="end"
-                class="w-44"
-                @close-auto-focus="emit('menuCloseAutoFocus', $event)"
-            >
-                <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>
-                        <SmilePlus class="mr-2 size-3.5" />
-                        <span>Add reaction</span>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent class="w-48 p-1.5">
-                        <div class="grid grid-cols-6 gap-1">
-                            <DropdownMenuItem
-                                v-for="emoji in REACTION_EMOJIS"
-                                :key="emoji"
-                                class="flex size-7 cursor-pointer items-center justify-center rounded p-0 text-base"
-                                :aria-label="reactionLabel(emoji)"
-                                @select="react(emoji)"
+        <span ref="actionsAnchor" class="inline-flex">
+            <DropdownMenu v-model:open="isMenuOpen">
+                <Tooltip>
+                    <TooltipTrigger as-child>
+                        <DropdownMenuTrigger as-child>
+                            <button
+                                type="button"
+                                :class="[
+                                    buttonClass,
+                                    'data-[state=open]:bg-accent data-[state=open]:text-foreground',
+                                ]"
+                                aria-label="Message actions"
                             >
-                                {{ emoji }}
-                            </DropdownMenuItem>
-                        </div>
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuItem @select="emit('reply')">
-                    <Reply class="mr-2 size-3.5" />
-                    <span>Reply</span>
-                </DropdownMenuItem>
-                <template v-if="canEdit || canDelete">
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem v-if="canEdit" @select="emit('edit')">
-                        <Pencil class="mr-2 size-3.5" />
-                        <span>Edit</span>
+                                <MoreHorizontal class="size-3.5" />
+                            </button>
+                        </DropdownMenuTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">Actions</TooltipContent>
+                </Tooltip>
+                <DropdownMenuContent
+                    :reference="actionsAnchor"
+                    align="end"
+                    class="w-44"
+                    @close-auto-focus="emit('menuCloseAutoFocus', $event)"
+                >
+                    <DropdownMenuSub>
+                        <DropdownMenuSubTrigger>
+                            <SmilePlus class="mr-2 size-3.5" />
+                            <span>Add reaction</span>
+                        </DropdownMenuSubTrigger>
+                        <DropdownMenuSubContent class="w-48 p-1.5">
+                            <div class="grid grid-cols-6 gap-1">
+                                <DropdownMenuItem
+                                    v-for="emoji in REACTION_EMOJIS"
+                                    :key="emoji"
+                                    class="flex size-7 cursor-pointer items-center justify-center rounded p-0 text-base"
+                                    :aria-label="reactionLabel(emoji)"
+                                    @select="react(emoji)"
+                                >
+                                    {{ emoji }}
+                                </DropdownMenuItem>
+                            </div>
+                        </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                    <DropdownMenuItem @select="emit('reply')">
+                        <Reply class="mr-2 size-3.5" />
+                        <span>Reply</span>
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                        v-if="canDelete"
-                        class="text-destructive focus:bg-destructive/10 focus:text-destructive"
-                        @select="emit('delete')"
-                    >
-                        <Trash2 class="mr-2 size-3.5" />
-                        <span>Delete</span>
-                    </DropdownMenuItem>
-                </template>
-            </DropdownMenuContent>
-        </DropdownMenu>
+                    <template v-if="canEdit || canDelete">
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem v-if="canEdit" @select="emit('edit')">
+                            <Pencil class="mr-2 size-3.5" />
+                            <span>Edit</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            v-if="canDelete"
+                            class="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                            @select="emit('delete')"
+                        >
+                            <Trash2 class="mr-2 size-3.5" />
+                            <span>Delete</span>
+                        </DropdownMenuItem>
+                    </template>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </span>
     </div>
 </template>

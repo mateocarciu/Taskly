@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import ImageLightbox from '@/components/chat/message/ImageLightbox.vue';
 import { formatBytes } from '@/lib/utils';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { ChatAttachment } from '@/types/chat';
 import { Download, FileText } from '@lucide/vue';
 import { ref } from 'vue';
@@ -35,16 +40,20 @@ const isImageAttachment = (attachment: ChatAttachment): boolean =>
                         loading="lazy"
                     />
                 </button>
-                <a
-                    :href="attachment.url"
-                    :download="attachment.filename"
-                    class="absolute top-2 right-2 flex size-7 items-center justify-center rounded-md border border-border bg-background/90 text-muted-foreground opacity-0 shadow-xs transition-opacity outline-none group-focus-within/img:opacity-100 group-hover/img:opacity-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
-                    title="Download image"
-                    :aria-label="`Download ${attachment.filename}`"
-                    @click.stop
-                >
-                    <Download class="size-3.5" />
-                </a>
+                <Tooltip>
+                    <TooltipTrigger as-child>
+                        <a
+                            :href="attachment.url"
+                            :download="attachment.filename"
+                            class="absolute top-2 right-2 flex size-7 items-center justify-center rounded-md border border-border bg-background/90 text-muted-foreground opacity-0 shadow-xs transition-opacity outline-none group-focus-within/img:opacity-100 group-hover/img:opacity-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:opacity-100"
+                            :aria-label="`Download ${attachment.filename}`"
+                            @click.stop
+                        >
+                            <Download class="size-3.5" />
+                        </a>
+                    </TooltipTrigger>
+                    <TooltipContent>Download image</TooltipContent>
+                </Tooltip>
             </div>
 
             <a
@@ -59,12 +68,16 @@ const isImageAttachment = (attachment: ChatAttachment): boolean =>
                     <FileText class="size-4" />
                 </div>
                 <div class="min-w-0 flex-1">
-                    <p
-                        class="truncate font-medium text-foreground"
-                        :title="attachment.filename"
-                    >
-                        {{ attachment.filename }}
-                    </p>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <p class="truncate font-medium text-foreground">
+                                {{ attachment.filename }}
+                            </p>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                            {{ attachment.filename }}
+                        </TooltipContent>
+                    </Tooltip>
                     <p class="text-[11px] text-muted-foreground">
                         {{ formatBytes(attachment.size) }}
                     </p>

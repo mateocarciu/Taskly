@@ -10,6 +10,11 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { TaskComment } from '@/types';
 import { usePage } from '@inertiajs/vue3';
 import { MoreHorizontal, Pencil, Trash2 } from '@lucide/vue';
@@ -53,6 +58,7 @@ const isOwner = computed(
 const isEditing = ref(false);
 const editBody = ref('');
 const showDeleteDialog = ref(false);
+const actionsAnchor = ref<HTMLElement>();
 
 const startEdit = () => {
     editBody.value = props.comment.body;
@@ -121,18 +127,28 @@ const showLessReplies = () => {
                     </div>
                 </div>
 
-                <div v-if="isOwner && !isEditing">
+                <div v-if="isOwner && !isEditing" ref="actionsAnchor">
                     <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class="h-6 w-6 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                            >
-                                <MoreHorizontal class="size-3.5" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-32">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <DropdownMenuTrigger as-child>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        class="h-6 w-6 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                                        aria-label="Comment actions"
+                                    >
+                                        <MoreHorizontal class="size-3.5" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent>Actions</TooltipContent>
+                        </Tooltip>
+                        <DropdownMenuContent
+                            :reference="actionsAnchor"
+                            align="end"
+                            class="w-32"
+                        >
                             <DropdownMenuItem @click="startEdit">
                                 <Pencil class="mr-2 size-3" />
                                 <span>Edit</span>

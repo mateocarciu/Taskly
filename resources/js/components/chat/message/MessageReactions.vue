@@ -73,6 +73,7 @@ const toggle = (emoji: string) => {
         <EmojiPickerMenu
             v-model:open="isPickerOpen"
             :emojis="REACTION_EMOJIS"
+            tooltip="Add reaction"
             :item-label="(emoji) => `React with ${emoji}`"
             @select="toggle"
         >

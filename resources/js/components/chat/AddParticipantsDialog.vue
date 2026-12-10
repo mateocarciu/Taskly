@@ -11,6 +11,11 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { Spinner } from '@/components/ui/spinner';
 import { useInitials } from '@/composables/useInitials';
 import { store as storeParticipants } from '@/routes/conversations/participants';
@@ -175,14 +180,21 @@ const submit = () => {
                                 {{ getInitials(user.name) }}
                             </span>
                             {{ user.name }}
-                            <button
-                                type="button"
-                                class="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                                :aria-label="`Remove ${user.name}`"
-                                @click="removeUser(user.id)"
-                            >
-                                <X class="size-3" />
-                            </button>
+                            <Tooltip>
+                                <TooltipTrigger as-child>
+                                    <button
+                                        type="button"
+                                        class="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                        :aria-label="`Remove ${user.name}`"
+                                        @click="removeUser(user.id)"
+                                    >
+                                        <X class="size-3" />
+                                    </button>
+                                </TooltipTrigger>
+                                <TooltipContent side="top"
+                                    >Remove</TooltipContent
+                                >
+                            </Tooltip>
                         </li>
                     </ul>
 

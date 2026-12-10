@@ -109,20 +109,25 @@ const handleFileSelect = (event: Event) => {
             </template>
         </p>
 
-        <Button
-            type="button"
-            size="icon"
-            class="ml-auto size-8 shrink-0 rounded-lg transition-all sm:ml-0"
-            :class="{
-                'bg-muted text-muted-foreground shadow-none hover:bg-muted':
-                    !hasContent,
-            }"
-            :disabled="!canSend"
-            :aria-label="processing ? 'Sending…' : 'Send message'"
-            @click="emit('send')"
-        >
-            <Spinner v-if="processing" />
-            <SendHorizontal v-else class="size-4" />
-        </Button>
+        <Tooltip>
+            <TooltipTrigger as-child>
+                <Button
+                    type="button"
+                    size="icon"
+                    class="ml-auto size-8 shrink-0 rounded-lg transition-all sm:ml-0"
+                    :class="{
+                        'bg-muted text-muted-foreground shadow-none hover:bg-muted':
+                            !hasContent,
+                    }"
+                    :disabled="!canSend"
+                    :aria-label="processing ? 'Sending…' : 'Send message'"
+                    @click="emit('send')"
+                >
+                    <Spinner v-if="processing" />
+                    <SendHorizontal v-else class="size-4" />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">Send message</TooltipContent>
+        </Tooltip>
     </div>
 </template>

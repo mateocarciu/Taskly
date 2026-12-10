@@ -4,6 +4,12 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import type { CalendarEvent } from '@/types';
 import { ChevronLeft, Loader2, Video } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useExternalScript } from '@/composables/useExternalScript';
 import {
     formatShortDate,
@@ -73,9 +79,24 @@ onUnmounted(() => api?.dispose());
     <Head :title="event.title" />
     <div class="flex h-screen w-full flex-col bg-background">
         <header class="flex h-16 items-center gap-4 border-b px-4 sm:px-6">
-            <Button variant="ghost" size="icon" class="shrink-0" as-child
-                ><Link href="/calendar"><ChevronLeft class="size-4" /></Link
-            ></Button>
+            <!-- The meeting room renders outside the sidebar's TooltipProvider, so it brings its own. -->
+            <TooltipProvider :delay-duration="0">
+                <Tooltip>
+                    <TooltipTrigger as-child>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            class="shrink-0"
+                            as-child
+                            ><Link
+                                href="/calendar"
+                                aria-label="Back to calendar"
+                                ><ChevronLeft class="size-4" /></Link
+                        ></Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Back to calendar</TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
                     <span class="relative flex size-2 shrink-0">

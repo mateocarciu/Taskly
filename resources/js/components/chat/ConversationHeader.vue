@@ -4,6 +4,11 @@ import ConversationAvatar from '@/components/chat/ConversationAvatar.vue';
 import ConversationMembersMenu from '@/components/chat/ConversationMembersMenu.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { index as chatIndex } from '@/routes/chat';
 import type { ChatConversation, ChatUser } from '@/types/chat';
@@ -25,16 +30,24 @@ const { isChannel, isDirect, displayTitle, memberCountLabel } =
         class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6"
     >
         <!-- Mobile list/detail: back to the conversation list -->
-        <Button
-            variant="ghost"
-            size="icon"
-            class="-ml-2 size-8 shrink-0 text-muted-foreground md:hidden"
-            as-child
-        >
-            <Link :href="chatIndex()" aria-label="Back to conversations">
-                <ArrowLeft class="size-4" />
-            </Link>
-        </Button>
+        <Tooltip>
+            <TooltipTrigger as-child>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    class="-ml-2 size-8 shrink-0 text-muted-foreground md:hidden"
+                    as-child
+                >
+                    <Link
+                        :href="chatIndex()"
+                        aria-label="Back to conversations"
+                    >
+                        <ArrowLeft class="size-4" />
+                    </Link>
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Back to conversations</TooltipContent>
+        </Tooltip>
 
         <ConversationAvatar :conversation="conversation" />
 

@@ -3,6 +3,11 @@ import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { FileText, Paperclip, Trash2, RotateCcw, Download } from '@lucide/vue';
 import type { TaskAttachment, UnifiedAttachment } from '@/types';
 import { Badge } from '@/components/ui/badge';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { formatBytes } from '@/lib/utils';
 
 const props = defineProps<{
@@ -168,64 +173,95 @@ const toggleRemoveExisting = (id: string) => {
                 <div
                     class="absolute top-1 right-1 z-10 flex items-center gap-1"
                 >
-                    <a
-                        v-if="!item.isPending && !item.isRemoved"
-                        :href="item.url"
-                        target="_blank"
-                        download
-                        class="flex items-center justify-center rounded-md border border-border bg-background/90 p-1 text-muted-foreground shadow-xs transition-all duration-150 hover:bg-background hover:text-foreground"
-                        title="Download file"
-                        @click.stop
-                    >
-                        <Download class="size-3" />
-                    </a>
+                    <Tooltip v-if="!item.isPending && !item.isRemoved">
+                        <TooltipTrigger as-child>
+                            <a
+                                :href="item.url"
+                                target="_blank"
+                                download
+                                class="flex items-center justify-center rounded-md border border-border bg-background/90 p-1 text-muted-foreground shadow-xs transition-all duration-150 hover:bg-background hover:text-foreground"
+                                aria-label="Download file"
+                                @click.stop
+                            >
+                                <Download class="size-3" />
+                            </a>
+                        </TooltipTrigger>
+                        <TooltipContent>Download file</TooltipContent>
+                    </Tooltip>
 
-                    <button
-                        v-if="item.isPending"
-                        type="button"
-                        class="flex cursor-pointer items-center justify-center rounded-md border border-border bg-background/90 p-1 text-muted-foreground shadow-xs transition-all duration-150 hover:bg-background hover:text-destructive"
-                        title="Remove staging"
-                        @click.stop="removePendingFile(item.pendingIndex!)"
-                    >
-                        <Trash2 class="size-3" />
-                    </button>
-                    <button
-                        v-else
-                        type="button"
-                        class="flex cursor-pointer items-center justify-center rounded-md border border-border bg-background/90 p-1 shadow-xs transition-all duration-150 hover:bg-background"
-                        :class="[
-                            item.isRemoved
-                                ? 'border-primary/20 bg-primary/10 text-primary'
-                                : 'border-border text-muted-foreground hover:text-destructive',
-                        ]"
-                        :title="item.isRemoved ? 'Restore file' : 'Delete file'"
-                        @click.stop="toggleRemoveExisting(item.id as string)"
-                    >
-                        <RotateCcw v-if="item.isRemoved" class="size-3" />
-                        <Trash2 v-else class="size-3" />
-                    </button>
+                    <Tooltip v-if="item.isPending">
+                        <TooltipTrigger as-child>
+                            <button
+                                type="button"
+                                class="flex cursor-pointer items-center justify-center rounded-md border border-border bg-background/90 p-1 text-muted-foreground shadow-xs transition-all duration-150 hover:bg-background hover:text-destructive"
+                                aria-label="Remove staging"
+                                @click.stop="
+                                    removePendingFile(item.pendingIndex!)
+                                "
+                            >
+                                <Trash2 class="size-3" />
+                            </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Remove staging</TooltipContent>
+                    </Tooltip>
+                    <Tooltip v-else>
+                        <TooltipTrigger as-child>
+                            <button
+                                type="button"
+                                class="flex cursor-pointer items-center justify-center rounded-md border border-border bg-background/90 p-1 shadow-xs transition-all duration-150 hover:bg-background"
+                                :class="[
+                                    item.isRemoved
+                                        ? 'border-primary/20 bg-primary/10 text-primary'
+                                        : 'border-border text-muted-foreground hover:text-destructive',
+                                ]"
+                                :aria-label="
+                                    item.isRemoved
+                                        ? 'Restore file'
+                                        : 'Delete file'
+                                "
+                                @click.stop="
+                                    toggleRemoveExisting(item.id as string)
+                                "
+                            >
+                                <RotateCcw
+                                    v-if="item.isRemoved"
+                                    class="size-3"
+                                />
+                                <Trash2 v-else class="size-3" />
+                            </button>
+                        </TooltipTrigger>
+                        <TooltipContent>{{
+                            item.isRemoved ? 'Restore file' : 'Delete file'
+                        }}</TooltipContent>
+                    </Tooltip>
                 </div>
 
                 <div
                     class="flex min-w-0 flex-1 flex-col justify-center bg-card p-1.5"
                 >
-                    <a
-                        v-if="!item.isRemoved && (item.url || item.previewUrl)"
-                        :href="item.url || item.previewUrl"
-                        target="_blank"
-                        class="block truncate text-[10px] leading-tight font-medium text-foreground hover:underline"
-                        :title="item.filename"
-                    >
-                        {{ item.filename }}
-                    </a>
-                    <span
-                        v-else
-                        class="block truncate text-[10px] leading-tight font-medium text-muted-foreground"
-                        :title="item.filename"
-                        :class="{ 'line-through': item.isRemoved }"
-                    >
-                        {{ item.filename }}
-                    </span>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <a
+                                v-if="
+                                    !item.isRemoved &&
+                                    (item.url || item.previewUrl)
+                                "
+                                :href="item.url || item.previewUrl"
+                                target="_blank"
+                                class="block truncate text-[10px] leading-tight font-medium text-foreground hover:underline"
+                            >
+                                {{ item.filename }}
+                            </a>
+                            <span
+                                v-else
+                                class="block truncate text-[10px] leading-tight font-medium text-muted-foreground"
+                                :class="{ 'line-through': item.isRemoved }"
+                            >
+                                {{ item.filename }}
+                            </span>
+                        </TooltipTrigger>
+                        <TooltipContent>{{ item.filename }}</TooltipContent>
+                    </Tooltip>
 
                     <div
                         class="mt-0.5 flex items-center justify-between text-[8px] leading-none text-muted-foreground/80"

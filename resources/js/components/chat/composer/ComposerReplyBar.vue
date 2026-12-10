@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { attachmentSummary, stripChatFormatting } from '@/lib/chatText';
 import type { ChatMessage } from '@/types/chat';
 import { CornerUpLeft, X } from '@lucide/vue';
@@ -48,15 +53,20 @@ const replySnippet = computed(() => {
                 {{ replySnippet }}
             </span>
         </div>
-        <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            class="size-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
-            aria-label="Cancel reply"
-            @click="emit('cancel')"
-        >
-            <X class="size-3.5" />
-        </Button>
+        <Tooltip>
+            <TooltipTrigger as-child>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    class="size-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground"
+                    aria-label="Cancel reply"
+                    @click="emit('cancel')"
+                >
+                    <X class="size-3.5" />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">Cancel reply</TooltipContent>
+        </Tooltip>
     </div>
 </template>

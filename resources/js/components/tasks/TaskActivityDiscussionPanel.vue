@@ -5,6 +5,11 @@ import TaskCommentThreadItem from '@/components/tasks/TaskCommentThreadItem.vue'
 import TaskRichTextEditor from '@/components/tasks/TaskRichTextEditor.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { Task, TaskComment, TaskEvent } from '@/types';
 import {
     AlertTriangle,
@@ -100,34 +105,40 @@ const activeTab = ref<'discussion' | 'activity'>('discussion');
                             />
                         </div>
 
-                        <div
-                            v-if="dueDateLabel"
-                            :class="[
-                                'flex items-center gap-1.5 transition-colors',
-                                !isDone && isOverdue
-                                    ? 'rounded-md border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive'
-                                    : 'text-xs font-medium text-muted-foreground',
-                            ]"
-                            title="Due date"
-                        >
-                            <AlertTriangle
-                                v-if="!isDone && isOverdue"
-                                class="size-3.5"
-                            />
-                            <Calendar v-else class="size-3.5" />
-                            <span>{{ dueDateLabel }}</span>
-                        </div>
+                        <Tooltip v-if="dueDateLabel">
+                            <TooltipTrigger as-child>
+                                <div
+                                    :class="[
+                                        'flex items-center gap-1.5 transition-colors',
+                                        !isDone && isOverdue
+                                            ? 'rounded-md border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive'
+                                            : 'text-xs font-medium text-muted-foreground',
+                                    ]"
+                                >
+                                    <AlertTriangle
+                                        v-if="!isDone && isOverdue"
+                                        class="size-3.5"
+                                    />
+                                    <Calendar v-else class="size-3.5" />
+                                    <span>{{ dueDateLabel }}</span>
+                                </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Due date</TooltipContent>
+                        </Tooltip>
 
-                        <div
-                            v-if="daysInColumnLabel"
-                            class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-                            title="Time in column"
-                        >
-                            <ClockAlert
-                                class="size-3.5 text-muted-foreground"
-                            />
-                            <span>{{ daysInColumnLabel }}</span>
-                        </div>
+                        <Tooltip v-if="daysInColumnLabel">
+                            <TooltipTrigger as-child>
+                                <div
+                                    class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                                >
+                                    <ClockAlert
+                                        class="size-3.5 text-muted-foreground"
+                                    />
+                                    <span>{{ daysInColumnLabel }}</span>
+                                </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Time in column</TooltipContent>
+                        </Tooltip>
                     </div>
 
                     <div

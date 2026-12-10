@@ -9,6 +9,11 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { socketHeaders } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { leave } from '@/routes/conversations';
@@ -32,6 +37,7 @@ const { displayTitle, canAddMembers } = useConversationMeta(
 const isLeaveDialogOpen = ref(false);
 const isAddMembersOpen = ref(false);
 const leaveForm = useForm({});
+const actionsAnchor = ref<HTMLElement>();
 
 const leaveConversation = () => {
     const title = displayTitle.value;
@@ -50,34 +56,45 @@ const leaveConversation = () => {
 </script>
 
 <template>
-    <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-            <Button
-                variant="ghost"
-                size="icon"
-                class="size-8 text-muted-foreground"
-                aria-label="Conversation actions"
+    <span ref="actionsAnchor" class="inline-flex">
+        <DropdownMenu>
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <DropdownMenuTrigger as-child>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            class="size-8 text-muted-foreground"
+                            aria-label="Conversation actions"
+                        >
+                            <MoreVertical class="size-4" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Actions</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent
+                :reference="actionsAnchor"
+                align="end"
+                class="w-52"
             >
-                <MoreVertical class="size-4" />
-            </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-52">
-            <template v-if="canAddMembers">
-                <DropdownMenuItem @select="isAddMembersOpen = true">
-                    <UserPlus class="size-4" />
-                    Add members
+                <template v-if="canAddMembers">
+                    <DropdownMenuItem @select="isAddMembersOpen = true">
+                        <UserPlus class="size-4" />
+                        Add members
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                </template>
+                <DropdownMenuItem
+                    variant="destructive"
+                    @select="isLeaveDialogOpen = true"
+                >
+                    <LogOut class="size-4" />
+                    Leave conversation
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-            </template>
-            <DropdownMenuItem
-                variant="destructive"
-                @select="isLeaveDialogOpen = true"
-            >
-                <LogOut class="size-4" />
-                Leave conversation
-            </DropdownMenuItem>
-        </DropdownMenuContent>
-    </DropdownMenu>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    </span>
 
     <ConfirmDeleteDialog
         v-model:open="isLeaveDialogOpen"

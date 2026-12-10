@@ -15,6 +15,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import type {
@@ -257,24 +262,38 @@ const confirmDelete = () => {
                                 </div>
 
                                 <div class="flex items-center gap-2">
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        class="h-8 w-8"
-                                        :title="`Edit ${tag.name}`"
-                                        @click="openEdit(tag)"
-                                    >
-                                        <Pencil class="size-4" />
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        class="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                        :title="`Delete ${tag.name}`"
-                                        @click="openDelete(tag)"
-                                    >
-                                        <Trash2 class="size-4" />
-                                    </Button>
+                                    <Tooltip>
+                                        <TooltipTrigger as-child>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                class="h-8 w-8"
+                                                :aria-label="`Edit ${tag.name}`"
+                                                @click="openEdit(tag)"
+                                            >
+                                                <Pencil class="size-4" />
+                                            </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent>
+                                            Edit {{ tag.name }}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                    <Tooltip>
+                                        <TooltipTrigger as-child>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                class="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                :aria-label="`Delete ${tag.name}`"
+                                                @click="openDelete(tag)"
+                                            >
+                                                <Trash2 class="size-4" />
+                                            </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent>
+                                            Delete {{ tag.name }}
+                                        </TooltipContent>
+                                    </Tooltip>
                                 </div>
                             </div>
                         </div>

@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
     formatChatFullDateTime,
     formatChatListTimestamp,
 } from '@/composables/useDateFormatter';
@@ -197,15 +202,20 @@ const fullTimestamp = computed(() =>
                 >
                     {{ displayName }}
                 </span>
-                <time
-                    v-if="timestamp"
-                    :datetime="conversation.latest_message?.created_at"
-                    :title="fullTimestamp"
-                    class="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
-                    :class="hasUnread && 'font-medium text-primary'"
-                >
-                    {{ timestamp }}
-                </time>
+                <Tooltip v-if="timestamp">
+                    <TooltipTrigger as-child>
+                        <time
+                            :datetime="conversation.latest_message?.created_at"
+                            class="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
+                            :class="hasUnread && 'font-medium text-primary'"
+                        >
+                            {{ timestamp }}
+                        </time>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">
+                        {{ fullTimestamp }}
+                    </TooltipContent>
+                </Tooltip>
             </span>
             <span
                 class="mt-0.5 block truncate text-xs font-normal"
