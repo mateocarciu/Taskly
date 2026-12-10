@@ -9,10 +9,15 @@ export function cn(...inputs: ClassValue[]) {
 export function urlIsActive(
     urlToCheck: NonNullable<InertiaLinkProps['href']>,
     currentUrl: string,
+    { nested = false }: { nested?: boolean } = {},
 ) {
     const cleanUrlToCheck = toUrl(urlToCheck).split(/[?#]/)[0];
     const cleanCurrentUrl = currentUrl.split(/[?#]/)[0];
-    return cleanUrlToCheck === cleanCurrentUrl;
+
+    return (
+        cleanUrlToCheck === cleanCurrentUrl ||
+        (nested && cleanCurrentUrl.startsWith(`${cleanUrlToCheck}/`))
+    );
 }
 
 export function toUrl(href: NonNullable<InertiaLinkProps['href']>) {
