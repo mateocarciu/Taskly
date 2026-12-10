@@ -1,23 +1,16 @@
 <script setup lang="ts">
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue';
+import AuthorAvatar from '@/components/discussion/AuthorAvatar.vue';
+import AuthorLine from '@/components/discussion/AuthorLine.vue';
+import DiscussionEntry from '@/components/discussion/DiscussionEntry.vue';
+import HoverToolbar from '@/components/discussion/HoverToolbar.vue';
+import ThreadConnector from '@/components/discussion/ThreadConnector.vue';
 import InputError from '@/components/InputError.vue';
 import TaskRichTextEditor from '@/components/tasks/TaskRichTextEditor.vue';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import type { TaskComment } from '@/types';
 import { usePage } from '@inertiajs/vue3';
-import { MoreHorizontal, Pencil, Trash2 } from '@lucide/vue';
+import { ChevronDown } from '@lucide/vue';
 import { computed, ref } from 'vue';
 
 defineOptions({
@@ -32,8 +25,6 @@ const props = withDefaults(
         replyBody: string;
         replyError?: string;
         postingReply: boolean;
-        formatDate: (value: string) => string;
-        getInitials: (value: string) => string;
     }>(),
     {
         depth: 0,
@@ -50,6 +41,9 @@ const emit = defineEmits<{
     deleteComment: [commentId: number];
 }>();
 
+// Deepest level drawn indented, so long threads keep a usable width in the side panel.
+const MAX_DEPTH = 2;
+
 const page = usePage();
 const isOwner = computed(
     () => props.comment.user.id === page.props.auth.user?.id,
@@ -58,7 +52,6 @@ const isOwner = computed(
 const isEditing = ref(false);
 const editBody = ref('');
 const showDeleteDialog = ref(false);
-const actionsAnchor = ref<HTMLElement>();
 
 const startEdit = () => {
     editBody.value = props.comment.body;
@@ -77,95 +70,73 @@ const submitEdit = () => {
     isEditing.value = false;
 };
 
-const handleDelete = () => {
-    showDeleteDialog.value = true;
-};
-
 const isReplying = () => props.activeReplyToId === props.comment.id;
 const repliesExpanded = ref(false);
-const allReplies = computed(() => props.comment.replies ?? []);
 const canToggleReplies = computed(() => props.depth === 0);
-const visibleReplies = computed(() => {
-    if (!canToggleReplies.value) {
-        return allReplies.value;
-    }
 
-    return repliesExpanded.value ? allReplies.value : [];
+const flattenReplies = (comment: TaskComment): TaskComment[] =>
+    (comment.replies ?? []).flatMap((reply) => [
+        reply,
+        ...flattenReplies(reply),
+    ]);
+
+// Expanding a top-level comment reveals its whole subtree, so the toggle counts every descendant.
+const replyCount = computed(() => flattenReplies(props.comment).length);
+
+// Replies past MAX_DEPTH join the last indented level in conversation order, so they keep a connector.
+const nestedReplies = computed(() => {
+    if (props.depth >= MAX_DEPTH) return [];
+    if (props.depth === MAX_DEPTH - 1) return flattenReplies(props.comment);
+
+    return props.comment.replies ?? [];
 });
 
-const showMoreReplies = () => {
-    repliesExpanded.value = true;
-};
+const visibleReplies = computed(() =>
+    !canToggleReplies.value || repliesExpanded.value ? nestedReplies.value : [],
+);
 
-const showLessReplies = () => {
-    repliesExpanded.value = false;
-};
+const isThreaded = computed(() => props.depth < MAX_DEPTH);
+const hasRepliesToggle = computed(
+    () => canToggleReplies.value && replyCount.value > 0,
+);
+const repliesToggleLabel = computed(() => {
+    if (repliesExpanded.value) return 'Hide replies';
+
+    return `Show ${replyCount.value} ${replyCount.value === 1 ? 'reply' : 'replies'}`;
+});
+const hasThreadBelow = computed(
+    () =>
+        hasRepliesToggle.value ||
+        isReplying() ||
+        visibleReplies.value.length > 0,
+);
 </script>
 
 <template>
-    <div
-        class="space-y-3"
-        :class="depth > 0 ? 'ml-5 border-l border-border/60 pl-4' : ''"
-    >
-        <div class="rounded-lg border border-border bg-background p-4">
-            <div class="mb-3 flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3">
-                    <Avatar class="h-8 w-8 border border-border">
-                        <AvatarFallback class="text-xs font-semibold">
-                            {{ getInitials(comment.user.name) }}
-                        </AvatarFallback>
-                    </Avatar>
-                    <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <p class="text-sm font-medium">
-                                {{ comment.user.name }}
-                            </p>
-                            <span class="text-xs text-muted-foreground">
-                                {{ formatDate(comment.created_at) }}
-                            </span>
-                        </div>
-                    </div>
+    <div>
+        <DiscussionEntry
+            class="-mx-4 py-2 sm:-mx-6"
+            :class="isEditing ? 'bg-muted/50' : 'hover:bg-muted/40'"
+            :editing="isEditing"
+        >
+            <template #gutter>
+                <div class="flex shrink-0 flex-col items-center self-stretch">
+                    <AuthorAvatar :name="comment.user.name" class="mt-0.5" />
+                    <!-- Runs through the row's bottom padding to meet the first reply's connector. -->
+                    <span
+                        v-if="isThreaded && hasThreadBelow"
+                        aria-hidden="true"
+                        class="-mb-2 w-0.5 flex-1 bg-muted-foreground/35"
+                    />
                 </div>
+            </template>
 
-                <div v-if="isOwner && !isEditing" ref="actionsAnchor">
-                    <DropdownMenu>
-                        <Tooltip>
-                            <TooltipTrigger as-child>
-                                <DropdownMenuTrigger as-child>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        class="h-6 w-6 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                                        aria-label="Comment actions"
-                                    >
-                                        <MoreHorizontal class="size-3.5" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                            </TooltipTrigger>
-                            <TooltipContent>Actions</TooltipContent>
-                        </Tooltip>
-                        <DropdownMenuContent
-                            :reference="actionsAnchor"
-                            align="end"
-                            class="w-32"
-                        >
-                            <DropdownMenuItem @click="startEdit">
-                                <Pencil class="mr-2 size-3" />
-                                <span>Edit</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                @click="handleDelete"
-                                class="text-destructive focus:bg-destructive/10 focus:text-destructive"
-                            >
-                                <Trash2 class="mr-2 size-3" />
-                                <span>Delete</span>
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                </div>
-            </div>
+            <AuthorLine
+                :name="comment.user.name"
+                :created-at="comment.created_at"
+            />
 
-            <div v-if="isEditing" class="mt-2 space-y-2">
+            <div v-if="isEditing" class="mt-1 space-y-2">
                 <TaskRichTextEditor
                     :model-value="editBody"
                     placeholder="Edit comment..."
@@ -197,113 +168,113 @@ const showLessReplies = () => {
                 v-html="comment.body"
             ></div>
 
-            <div class="mt-3 flex items-center gap-2">
-                <Button
-                    v-if="!isReplying() && !isEditing"
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    class="h-8 px-2 text-xs"
-                    @click="emit('startReply', comment.id)"
-                >
-                    Reply
-                </Button>
-                <Button
-                    v-if="isReplying()"
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    class="h-8 px-2 text-xs"
-                    @click="emit('cancelReply')"
-                >
-                    Cancel
-                </Button>
+            <template #toolbar>
+                <HoverToolbar
+                    v-if="!isEditing"
+                    actions-label="Comment actions"
+                    :can-edit="isOwner"
+                    :can-delete="isOwner"
+                    @reply="emit('startReply', comment.id)"
+                    @edit="startEdit"
+                    @delete="showDeleteDialog = true"
+                />
+            </template>
+        </DiscussionEntry>
 
+        <!-- ml-[17px] puts the spine under the centre of the parent's 36px avatar. -->
+        <div v-if="hasThreadBelow" :class="{ 'ml-[17px]': isThreaded }">
+            <div
+                v-if="hasRepliesToggle"
+                class="relative flex h-8 items-center pl-6"
+            >
+                <ThreadConnector
+                    compact
+                    :continues="isReplying() || visibleReplies.length > 0"
+                />
                 <Button
-                    v-if="
-                        canToggleReplies &&
-                        allReplies.length > 0 &&
-                        !repliesExpanded
-                    "
                     type="button"
                     variant="link"
                     size="sm"
-                    class="h-8 px-2 text-xs text-muted-foreground"
-                    @click="showMoreReplies"
+                    class="h-auto gap-1 px-0 text-xs"
+                    :aria-expanded="repliesExpanded"
+                    @click="repliesExpanded = !repliesExpanded"
                 >
-                    Show {{ allReplies.length }}
-                    {{ allReplies.length === 1 ? 'reply' : 'replies' }}
-                </Button>
-
-                <Button
-                    v-if="
-                        canToggleReplies &&
-                        allReplies.length > 0 &&
-                        repliesExpanded
-                    "
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    class="h-8 px-2 text-xs text-muted-foreground"
-                    @click="showLessReplies"
-                >
-                    Hide replies
+                    {{ repliesToggleLabel }}
+                    <ChevronDown
+                        class="size-3.5 transition-transform"
+                        :class="{ 'rotate-180': repliesExpanded }"
+                    />
                 </Button>
             </div>
-        </div>
-
-        <div
-            v-if="isReplying()"
-            class="rounded-lg border border-border/70 bg-muted/20 p-3"
-        >
-            <div class="space-y-2">
-                <TaskRichTextEditor
-                    :model-value="replyBody"
-                    placeholder="Write a reply..."
-                    @update:model-value="emit('updateReplyBody', $event)"
+            <div v-if="isReplying()" :class="{ 'relative pl-6': isThreaded }">
+                <ThreadConnector
+                    v-if="isThreaded"
+                    :continues="visibleReplies.length > 0"
                 />
-                <InputError :message="replyError" />
-                <div class="flex justify-end">
-                    <Button
-                        type="button"
-                        size="sm"
-                        :disabled="postingReply"
-                        @click="
-                            () => {
-                                emit('submitReply', comment.id);
-                                repliesExpanded = true;
-                            }
-                        "
-                    >
-                        Post reply
-                    </Button>
+                <div class="space-y-2 py-2">
+                    <TaskRichTextEditor
+                        :model-value="replyBody"
+                        :placeholder="`Reply to ${comment.user.name}...`"
+                        @update:model-value="emit('updateReplyBody', $event)"
+                    />
+                    <InputError :message="replyError" />
+                    <div class="flex justify-end gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            class="h-8 text-xs"
+                            @click="emit('cancelReply')"
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            class="h-8 text-xs"
+                            :disabled="postingReply"
+                            @click="
+                                () => {
+                                    emit('submitReply', comment.id);
+                                    repliesExpanded = true;
+                                }
+                            "
+                        >
+                            Post reply
+                        </Button>
+                    </div>
                 </div>
             </div>
-        </div>
 
-        <div v-if="allReplies.length > 0" class="space-y-3">
-            <TaskCommentThreadItem
-                v-for="reply in visibleReplies"
+            <div
+                v-for="(reply, index) in visibleReplies"
                 :key="reply.id"
-                :comment="reply"
-                :depth="depth + 1"
-                :active-reply-to-id="activeReplyToId"
-                :reply-body="replyBody"
-                :reply-error="replyError"
-                :posting-reply="postingReply"
-                :format-date="formatDate"
-                :get-initials="getInitials"
-                @start-reply="emit('startReply', $event)"
-                @cancel-reply="emit('cancelReply')"
-                @update-reply-body="emit('updateReplyBody', $event)"
-                @submit-reply="emit('submitReply', $event)"
-                @update-comment="
-                    (commentId, body) => emit('updateComment', commentId, body)
-                "
-                @delete-comment="
-                    (commentId) => emit('deleteComment', commentId)
-                "
-            />
+                :class="{ 'relative pl-6': isThreaded }"
+            >
+                <ThreadConnector
+                    v-if="isThreaded"
+                    :continues="index < visibleReplies.length - 1"
+                />
+                <TaskCommentThreadItem
+                    :comment="reply"
+                    :depth="depth + 1"
+                    :active-reply-to-id="activeReplyToId"
+                    :reply-body="replyBody"
+                    :reply-error="replyError"
+                    :posting-reply="postingReply"
+                    @start-reply="emit('startReply', $event)"
+                    @cancel-reply="emit('cancelReply')"
+                    @update-reply-body="emit('updateReplyBody', $event)"
+                    @submit-reply="emit('submitReply', $event)"
+                    @update-comment="
+                        (commentId, body) =>
+                            emit('updateComment', commentId, body)
+                    "
+                    @delete-comment="
+                        (commentId) => emit('deleteComment', commentId)
+                    "
+                />
+            </div>
         </div>
 
         <ConfirmDeleteDialog

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue';
+import AuthorLine from '@/components/discussion/AuthorLine.vue';
+import DiscussionEntry from '@/components/discussion/DiscussionEntry.vue';
+import EditedBadge from '@/components/discussion/EditedBadge.vue';
 import MessageBodyContent from '@/components/chat/MessageBodyContent.vue';
 import MessageAttachments from '@/components/chat/message/MessageAttachments.vue';
 import MessageEditForm from '@/components/chat/message/MessageEditForm.vue';
-import MessageEditedBadge from '@/components/chat/message/MessageEditedBadge.vue';
 import MessageGutter from '@/components/chat/message/MessageGutter.vue';
-import MessageHeader from '@/components/chat/message/MessageHeader.vue';
 import MessageReactions from '@/components/chat/message/MessageReactions.vue';
 import MessageReplyQuote from '@/components/chat/message/MessageReplyQuote.vue';
 import MessageToolbar from '@/components/chat/message/MessageToolbar.vue';
@@ -133,10 +134,10 @@ defineExpose({ startEditing });
         <span>This message was deleted.</span>
     </div>
 
-    <div
+    <DiscussionEntry
         v-else
         :id="`message-${message.id}`"
-        class="group/msg relative px-4 transition-colors duration-200 sm:px-6"
+        :editing="isEditing"
         :class="[
             grouped ? 'py-0.5' : 'pt-2.5 pb-1',
             isEditing ? 'bg-muted/50 py-2' : 'hover:bg-muted/40',
@@ -148,71 +149,74 @@ defineExpose({ startEditing });
                 : '',
         ]"
     >
-        <MessageReplyQuote
-            v-if="message.reply_to"
-            :reply-to="message.reply_to"
-            @jump="emit('jump-to-message', $event)"
+        <template #before>
+            <MessageReplyQuote
+                v-if="message.reply_to"
+                :reply-to="message.reply_to"
+                @jump="emit('jump-to-message', $event)"
+            />
+        </template>
+
+        <template #gutter>
+            <MessageGutter :message="message" :grouped="grouped" />
+        </template>
+
+        <AuthorLine
+            v-if="!grouped"
+            :name="message.user?.name || 'Unknown'"
+            :created-at="message.created_at"
+            :edited-at="message.edited_at"
         />
 
-        <div class="flex items-start gap-3">
-            <MessageGutter :message="message" :grouped="grouped" />
+        <MessageEditForm
+            v-if="isEditing"
+            ref="editFormRef"
+            v-model="editHttp.body"
+            :error="editHttp.errors.body"
+            :processing="editHttp.processing"
+            @save="saveEdit"
+            @cancel="cancelEditing"
+        />
 
-            <!-- On touch screens the compact actions button sits top-right; keep content clear of it. -->
-            <div
+        <div v-else class="flex items-baseline gap-1.5">
+            <MessageBodyContent
+                v-if="message.body"
+                :body="message.body"
                 class="min-w-0 flex-1"
-                :class="{ 'pointer-coarse:pr-7': !isEditing }"
-            >
-                <MessageHeader v-if="!grouped" :message="message" />
-
-                <MessageEditForm
-                    v-if="isEditing"
-                    ref="editFormRef"
-                    v-model="editHttp.body"
-                    :error="editHttp.errors.body"
-                    :processing="editHttp.processing"
-                    @save="saveEdit"
-                    @cancel="cancelEditing"
-                />
-
-                <div v-else class="flex items-baseline gap-1.5">
-                    <MessageBodyContent
-                        v-if="message.body"
-                        :body="message.body"
-                        class="min-w-0 flex-1"
-                    />
-                    <MessageEditedBadge
-                        v-if="grouped && message.edited_at"
-                        :edited-at="message.edited_at"
-                        class="shrink-0"
-                    />
-                </div>
-
-                <MessageAttachments
-                    v-if="message.attachments && message.attachments.length > 0"
-                    :attachments="message.attachments"
-                />
-
-                <MessageReactions
-                    v-if="message.reactions && message.reactions.length > 0"
-                    :reactions="message.reactions"
-                    :reacted-emojis="reactedEmojis"
-                    :current-user-id="currentUserId"
-                    @toggle="toggleReaction"
-                />
-            </div>
+            />
+            <EditedBadge
+                v-if="grouped && message.edited_at"
+                :edited-at="message.edited_at"
+                class="shrink-0"
+            />
         </div>
 
-        <MessageToolbar
-            v-if="!isEditing"
-            :reacted-emojis="reactedEmojis"
-            :can-edit="isOwnMessage"
-            :can-delete="canDelete"
-            @react="toggleReaction"
-            @reply="emit('reply', message)"
-            @edit="startEditing"
-            @delete="showDeleteConfirm = true"
-            @menu-close-auto-focus="handleActionsMenuCloseAutoFocus"
+        <MessageAttachments
+            v-if="message.attachments && message.attachments.length > 0"
+            :attachments="message.attachments"
         />
+
+        <MessageReactions
+            v-if="message.reactions && message.reactions.length > 0"
+            :reactions="message.reactions"
+            :reacted-emojis="reactedEmojis"
+            :current-user-id="currentUserId"
+            @toggle="toggleReaction"
+        />
+
+        <template #toolbar>
+            <MessageToolbar
+                v-if="!isEditing"
+                :reacted-emojis="reactedEmojis"
+                :can-edit="isOwnMessage"
+                :can-delete="canDelete"
+                @react="toggleReaction"
+                @reply="emit('reply', message)"
+                @edit="startEditing"
+                @delete="showDeleteConfirm = true"
+                @menu-close-auto-focus="handleActionsMenuCloseAutoFocus"
+            />
+        </template>
 
         <ConfirmDeleteDialog
             v-model:open="showDeleteConfirm"
@@ -222,5 +226,5 @@ defineExpose({ startEditing });
             :processing="deleteHttp.processing"
             @confirm="confirmDelete"
         />
-    </div>
+    </DiscussionEntry>
 </template>

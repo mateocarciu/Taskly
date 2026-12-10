@@ -37,7 +37,6 @@ const props = defineProps<{
     replyError?: string;
     postingReply: boolean;
     formatDate: (value: string) => string;
-    getInitials: (value: string) => string;
 }>();
 
 const emit = defineEmits<{
@@ -225,7 +224,7 @@ const activeTab = ref<'discussion' | 'activity'>('discussion');
                         </Button>
                     </form>
 
-                    <div class="space-y-3">
+                    <div class="space-y-1">
                         <div
                             v-if="commentsList.length === 0"
                             class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground"
@@ -241,8 +240,6 @@ const activeTab = ref<'discussion' | 'activity'>('discussion');
                             :reply-body="replyBody"
                             :reply-error="replyError"
                             :posting-reply="postingReply"
-                            :format-date="formatDate"
-                            :get-initials="getInitials"
                             @start-reply="emit('startReply', $event)"
                             @cancel-reply="emit('cancelReply')"
                             @update-reply-body="emit('updateReplyBody', $event)"

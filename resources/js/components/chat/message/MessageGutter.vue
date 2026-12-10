@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import AuthorAvatar from '@/components/discussion/AuthorAvatar.vue';
 import {
     Tooltip,
     TooltipContent,
@@ -9,7 +9,6 @@ import {
     formatChatFullDateTime,
     formatShortTime,
 } from '@/composables/useDateFormatter';
-import { useInitials } from '@/composables/useInitials';
 import type { ChatMessage } from '@/types/chat';
 import { computed } from 'vue';
 
@@ -22,8 +21,6 @@ const props = defineProps<{
     grouped: boolean;
 }>();
 
-const { getInitials } = useInitials();
-
 const gutterTime = computed(() => formatShortTime(props.message.created_at));
 const fullDateTime = computed(() =>
     formatChatFullDateTime(props.message.created_at),
@@ -32,13 +29,7 @@ const fullDateTime = computed(() =>
 
 <template>
     <div v-if="!grouped" class="shrink-0 pt-0.5">
-        <Avatar class="size-9 border border-border/80 shadow-2xs">
-            <AvatarFallback
-                class="bg-primary/10 text-xs font-semibold text-primary"
-            >
-                {{ getInitials(message.user?.name || '') }}
-            </AvatarFallback>
-        </Avatar>
+        <AuthorAvatar :name="message.user?.name || ''" />
     </div>
     <div
         v-else
