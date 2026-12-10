@@ -2,6 +2,7 @@
 import ChannelVisibilityPicker from '@/components/chat/new-conversation/ChannelVisibilityPicker.vue';
 import { toChannelSlug } from '@/components/chat/new-conversation/conversationForm';
 import InputError from '@/components/InputError.vue';
+import TeamSelect from '@/components/teams/TeamSelect.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -29,16 +30,12 @@ const selectedTeamName = computed(
 <template>
     <div class="grid gap-2">
         <Label for="channel-team">Team</Label>
-        <select
+        <TeamSelect
             v-if="teams.length > 1"
             id="channel-team"
             v-model="teamId"
-            class="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30"
-        >
-            <option v-for="team in teams" :key="team.id" :value="team.id">
-                {{ team.name }}
-            </option>
-        </select>
+            :teams="teams"
+        />
         <p
             v-else-if="teams.length === 1"
             id="channel-team"

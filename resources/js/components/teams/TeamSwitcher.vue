@@ -34,6 +34,11 @@ const teamLabel = computed(() => currentTeam.value?.name ?? 'Select team');
 const isIconOnly = computed(
     () => isInSidebar.value && state.value === 'collapsed' && !isMobile.value,
 );
+// Opening sideways only makes sense from the desktop sidebar: on mobile it is a
+// full-width sheet, and elsewhere the switcher sits in the page content.
+const menuSide = computed(() =>
+    isInSidebar.value && !isMobile.value ? 'right' : 'bottom',
+);
 const isTeamsSettingsPage = computed(() =>
     page.url.startsWith('/settings/teams'),
 );
@@ -77,9 +82,9 @@ const switchTeam = (team: Team) => {
 
             <DropdownMenuContent
                 :reference="anchor"
-                class="w-[--reka-dropdown-menu-trigger-width] min-w-56 rounded-lg"
+                class="w-(--reka-dropdown-menu-trigger-width) min-w-56 rounded-lg"
                 align="start"
-                side="right"
+                :side="menuSide"
                 :side-offset="4"
             >
                 <DropdownMenuLabel class="text-xs text-muted-foreground">

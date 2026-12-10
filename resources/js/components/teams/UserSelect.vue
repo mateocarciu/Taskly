@@ -63,7 +63,7 @@ defineExpose({
 
         <DropdownMenuContent
             align="start"
-            class="w-[--reka-dropdown-menu-trigger-width]"
+            class="w-(--reka-dropdown-menu-trigger-width)"
         >
             <DropdownMenuLabel class="text-xs text-muted-foreground"
                 >Users</DropdownMenuLabel

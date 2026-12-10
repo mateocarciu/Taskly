@@ -66,7 +66,7 @@ const selectMember = (memberId: number | null) => {
         </DropdownMenuTrigger>
 
         <DropdownMenuContent
-            class="w-[--reka-dropdown-menu-trigger-width] min-w-64"
+            class="w-(--reka-dropdown-menu-trigger-width) min-w-64"
             align="start"
         >
             <DropdownMenuLabel>Assign task</DropdownMenuLabel>
