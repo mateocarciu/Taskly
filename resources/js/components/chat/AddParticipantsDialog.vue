@@ -17,6 +17,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Spinner } from '@/components/ui/spinner';
+import { SIDEBAR_PROPS } from '@/composables/chat/sidebar/useSidebarConversations';
 import { useInitials } from '@/composables/useInitials';
 import { store as storeParticipants } from '@/routes/conversations/participants';
 import type { ChatConversation, ChatUser } from '@/types/chat';
@@ -120,7 +121,7 @@ const submit = () => {
         preserveState: true,
         // Messages arrive through the conversation socket (system message), so only the
         // conversation meta and the sidebar lists need refreshing.
-        only: ['conversation', 'direct', 'groups', 'channelGroups'],
+        only: ['conversation', ...SIDEBAR_PROPS],
         onSuccess: () => {
             open.value = false;
             toast.success(

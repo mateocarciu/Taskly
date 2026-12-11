@@ -3,6 +3,7 @@ import ChatEmptyState from '@/components/chat/ChatEmptyState.vue';
 import ChatShell from '@/components/chat/ChatShell.vue';
 import NewConversationModal from '@/components/chat/NewConversationModal.vue';
 import { useSocketReconnect } from '@/composables/chat/useChatSocket';
+import { SIDEBAR_PROPS } from '@/composables/chat/sidebar/useSidebarConversations';
 import type {
     ChatConversation,
     ChatUser,
@@ -13,8 +14,7 @@ import { router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 const props = defineProps<{
-    direct: ChatConversation[];
-    groups: ChatConversation[];
+    directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
     users: ChatUser[];
 }>();
@@ -24,8 +24,7 @@ const modalMode = ref<ConversationMode>('direct');
 
 const conversationCount = computed(
     () =>
-        props.direct.length +
-        props.groups.length +
+        props.directMessages.length +
         props.channelGroups.reduce(
             (total, group) => total + group.channels.length,
             0,
@@ -39,7 +38,7 @@ const openModal = (mode: ConversationMode) => {
 
 // Sidebar activity broadcast while the socket was down is lost: refetch the lists.
 useSocketReconnect(() => {
-    router.reload({ only: ['direct', 'groups', 'channelGroups'] });
+    router.reload({ only: SIDEBAR_PROPS });
 });
 </script>
 
@@ -47,8 +46,7 @@ useSocketReconnect(() => {
     <ChatShell
         title="Chat"
         :active-conversation-id="null"
-        :direct="direct"
-        :groups="groups"
+        :direct-messages="directMessages"
         :channel-groups="channelGroups"
         :users="users"
     >

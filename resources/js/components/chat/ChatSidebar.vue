@@ -49,8 +49,7 @@ const rootClass = () =>
 
 const props = defineProps<{
     activeConversationId: number | null;
-    direct: ChatConversation[];
-    groups: ChatConversation[];
+    directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
     users: ChatUser[];
 }>();
@@ -62,8 +61,7 @@ const currentUserId = computed<number | undefined>(
 
 const conversations = useSidebarConversations(props, currentUserId);
 const {
-    direct: localDirect,
-    groups: localGroups,
+    directMessages: localDirectMessages,
     markLocallyRead,
     unreadTotal,
     applyActivity,
@@ -73,8 +71,7 @@ const {
     query: searchQuery,
     isSearching,
     filteredChannelGroups,
-    filteredDirect,
-    filteredGroups,
+    filteredDirectMessages,
     hasNoResults,
 } = useSidebarSearch(conversations, currentUserId);
 
@@ -140,6 +137,32 @@ defineExpose({ applyActivity });
 
             <template v-else>
                 <ChatSidebarSection
+                    v-if="!isSearching || filteredDirectMessages.length > 0"
+                    title="Direct messages"
+                    add-label="New message"
+                    :collapsed="sections.isCollapsed('direct')"
+                    :force-open="isSearching"
+                    :unread-count="unreadTotal(localDirectMessages)"
+                    @toggle="sections.toggle('direct')"
+                    @add="openModal('direct')"
+                >
+                    <ConversationListItem
+                        v-for="conversation in filteredDirectMessages"
+                        :key="conversation.id"
+                        :conversation="conversation"
+                        :active="conversation.id === activeConversationId"
+                        :current-user-id="currentUserId"
+                        @select="markLocallyRead"
+                    />
+                    <ChatSidebarEmptyHint
+                        v-if="filteredDirectMessages.length === 0"
+                        message="No messages yet."
+                        action-label="Start a conversation"
+                        @action="openModal('direct')"
+                    />
+                </ChatSidebarSection>
+
+                <ChatSidebarSection
                     v-for="group in filteredChannelGroups"
                     :key="`team-${group.team.id}`"
                     :title="group.team.name"
@@ -163,58 +186,6 @@ defineExpose({ applyActivity });
                         message="No channels yet."
                         action-label="Create one"
                         @action="openModal('channel', group.team.id)"
-                    />
-                </ChatSidebarSection>
-
-                <ChatSidebarSection
-                    v-if="!isSearching || filteredDirect.length > 0"
-                    title="Direct messages"
-                    add-label="New direct message"
-                    :collapsed="sections.isCollapsed('direct')"
-                    :force-open="isSearching"
-                    :unread-count="unreadTotal(localDirect)"
-                    @toggle="sections.toggle('direct')"
-                    @add="openModal('direct')"
-                >
-                    <ConversationListItem
-                        v-for="conversation in filteredDirect"
-                        :key="conversation.id"
-                        :conversation="conversation"
-                        :active="conversation.id === activeConversationId"
-                        :current-user-id="currentUserId"
-                        @select="markLocallyRead"
-                    />
-                    <ChatSidebarEmptyHint
-                        v-if="filteredDirect.length === 0"
-                        message="No direct messages yet."
-                        action-label="Start one"
-                        @action="openModal('direct')"
-                    />
-                </ChatSidebarSection>
-
-                <ChatSidebarSection
-                    v-if="!isSearching || filteredGroups.length > 0"
-                    title="Groups"
-                    add-label="New group"
-                    :collapsed="sections.isCollapsed('groups')"
-                    :force-open="isSearching"
-                    :unread-count="unreadTotal(localGroups)"
-                    @toggle="sections.toggle('groups')"
-                    @add="openModal('group')"
-                >
-                    <ConversationListItem
-                        v-for="conversation in filteredGroups"
-                        :key="conversation.id"
-                        :conversation="conversation"
-                        :active="conversation.id === activeConversationId"
-                        :current-user-id="currentUserId"
-                        @select="markLocallyRead"
-                    />
-                    <ChatSidebarEmptyHint
-                        v-if="filteredGroups.length === 0"
-                        message="No groups yet."
-                        action-label="Create one"
-                        @action="openModal('group')"
                     />
                 </ChatSidebarSection>
             </template>

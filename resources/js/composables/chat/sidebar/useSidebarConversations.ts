@@ -8,6 +8,9 @@ import type {
 import { router } from '@inertiajs/vue3';
 import { ref, watch, type Ref } from 'vue';
 
+/** Inertia props holding the sidebar lists, for partial reloads. */
+export const SIDEBAR_PROPS = ['directMessages', 'channelGroups'];
+
 const cloneConversation = (
     conversation: ChatConversation,
 ): ChatConversation => ({
@@ -30,15 +33,13 @@ export function useSidebarConversations(
     source: SidebarConversationSource,
     currentUserId: Ref<number | undefined>,
 ) {
-    const direct = ref<ChatConversation[]>([]);
-    const groups = ref<ChatConversation[]>([]);
+    const directMessages = ref<ChatConversation[]>([]);
     const channelGroups = ref<TeamChannelGroup[]>([]);
 
     const findConversation = (
         conversationId: number,
     ): ChatConversation | undefined =>
-        direct.value.find((c) => c.id === conversationId) ??
-        groups.value.find((c) => c.id === conversationId) ??
+        directMessages.value.find((c) => c.id === conversationId) ??
         channelGroups.value
             .flatMap((group) => group.channels)
             .find((c) => c.id === conversationId);
@@ -56,10 +57,9 @@ export function useSidebarConversations(
     };
 
     watch(
-        () => [source.direct, source.groups, source.channelGroups] as const,
-        ([nextDirect, nextGroups, nextChannelGroups]) => {
-            direct.value = nextDirect.map(cloneConversation);
-            groups.value = nextGroups.map(cloneConversation);
+        () => [source.directMessages, source.channelGroups] as const,
+        ([nextDirectMessages, nextChannelGroups]) => {
+            directMessages.value = nextDirectMessages.map(cloneConversation);
             channelGroups.value = nextChannelGroups.map((group) => ({
                 team: { ...group.team },
                 channels: group.channels.map(cloneConversation),
@@ -86,9 +86,9 @@ export function useSidebarConversations(
      *
      * New messages (`created`) update the preview, bump the unread badge (never for
      * the open conversation or for the current user's own messages, which may arrive
-     * from another tab) and move DMs/groups to the top. Edits and deletions only
-     * refresh the preview when it shows that very message, leaving unread counts and
-     * ordering untouched.
+     * from another tab) and move direct messages, groups included, to the top.
+     * Edits and deletions only refresh the preview when it shows that very
+     * message, leaving unread counts and ordering untouched.
      */
     const applyActivity = (payload: ConversationActivityPayload): void => {
         const kind = payload.kind ?? 'created';
@@ -105,7 +105,7 @@ export function useSidebarConversations(
         }
 
         if (!conversation) {
-            router.reload({ only: ['direct', 'groups', 'channelGroups'] });
+            router.reload({ only: SIDEBAR_PROPS });
 
             return;
         }
@@ -132,18 +132,15 @@ export function useSidebarConversations(
             conversation.unread_count = (conversation.unread_count ?? 0) + 1;
         }
 
-        if (conversation.type === 'direct') {
-            moveToTop(direct.value, conversation.id);
-        } else if (conversation.type === 'group') {
-            moveToTop(groups.value, conversation.id);
+        if (conversation.type !== 'channel') {
+            moveToTop(directMessages.value, conversation.id);
         }
     };
 
     useUserChatSocket(currentUserId, applyActivity);
 
     return {
-        direct,
-        groups,
+        directMessages,
         channelGroups,
         markLocallyRead,
         unreadTotal,

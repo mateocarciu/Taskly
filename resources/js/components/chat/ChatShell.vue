@@ -18,8 +18,7 @@ const props = defineProps<{
     /** Page title; also the last breadcrumb when a conversation is open. */
     title: string;
     activeConversationId: number | null;
-    direct: ChatConversation[];
-    groups: ChatConversation[];
+    directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
     users: ChatUser[];
 }>();
@@ -88,8 +87,7 @@ defineExpose({ applyMessageActivity });
                 ref="sidebar"
                 :class="sidebarClass"
                 :active-conversation-id="activeConversationId"
-                :direct="direct"
-                :groups="groups"
+                :direct-messages="directMessages"
                 :channel-groups="channelGroups"
                 :users="users"
             />

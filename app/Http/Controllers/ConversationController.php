@@ -105,8 +105,7 @@ class ConversationController extends Controller
         $sidebar = $this->memoize(fn (): array => $this->chatService->listForUser($user));
 
         return [
-            'direct' => fn () => ConversationResource::collection($sidebar()['direct'])->resolve($request),
-            'groups' => fn () => ConversationResource::collection($sidebar()['groups'])->resolve($request),
+            'directMessages' => fn () => ConversationResource::collection($sidebar()['directMessages'])->resolve($request),
             'channelGroups' => fn () => $this->serializeChannelGroups($sidebar()['channelGroups'], $request),
             'users' => fn () => $this->chatService->listColleagues($user),
         ];

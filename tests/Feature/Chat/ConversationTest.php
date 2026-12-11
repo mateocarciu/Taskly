@@ -44,19 +44,20 @@ test('non participants are forbidden', function (string $method, string $route, 
 ]);
 
 describe('index', function () {
-    test('renders the sidebar conversations of the user only, grouping channels by team', function () {
-        $this->chat->findOrCreateDirect($this->user, $this->colleague);
+    test('renders the sidebar conversations of the user only, with groups among direct messages and channels by team', function () {
+        $direct = $this->chat->findOrCreateDirect($this->user, $this->colleague);
         conversationChannel($this->team, 'Random', $this->user);
+        conversationMessage($direct, $this->colleague, 'Latest');
 
         $this->actingAs($this->user)
             ->get(route('chat.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Chat/Index')
-                ->has('direct', 1)
-                ->has('groups', 1)
-                ->where('groups.0.id', $this->group->id)
-                ->where('groups.0.name', 'Launch squad')
+                ->has('directMessages', 2)
+                ->where('directMessages.0.id', $direct->id)
+                ->where('directMessages.1.id', $this->group->id)
+                ->where('directMessages.1.name', 'Launch squad')
                 ->has('channelGroups', 1)
                 ->where('channelGroups.0.team.id', $this->team->id)
                 ->has('channelGroups.0.channels', 1)
@@ -68,8 +69,7 @@ describe('index', function () {
             ->get(route('chat.index'))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Chat/Index')
-                ->has('direct', 0)
-                ->has('groups', 0)
+                ->has('directMessages', 0)
             );
     });
 });
@@ -93,8 +93,7 @@ describe('show', function () {
                 ->has('messages', ChatService::MESSAGES_PER_PAGE)
                 ->where('pagination.has_more', true)
                 ->where('pagination.next_cursor', $expectedIds[0])
-                ->has('direct')
-                ->has('groups')
+                ->has('directMessages')
                 ->has('channelGroups')
                 ->has('users')
             );
@@ -124,18 +123,18 @@ describe('show', function () {
             ->get(route('chat.show', $this->group))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('groups.0.unread_count', 1)
-                ->where('groups.0.last_read_message_id', null)
-                ->reloadOnly(['direct', 'groups', 'channelGroups'], fn (Assert $reload) => $reload
+                ->where('directMessages.0.unread_count', 1)
+                ->where('directMessages.0.last_read_message_id', null)
+                ->reloadOnly(['directMessages', 'channelGroups'], fn (Assert $reload) => $reload
                     ->missing('messages')
                     ->missing('pagination')
                     ->missing('users')
-                    ->where('groups.0.unread_count', 1)
+                    ->where('directMessages.0.unread_count', 1)
                 )
                 ->reloadOnly('messages', fn (Assert $reload) => $reload
                     ->has('messages', 2)
                     ->missing('pagination')
-                    ->missing('groups')
+                    ->missing('directMessages')
                 )
             );
 
@@ -332,7 +331,7 @@ describe('creator deletion', function () {
 });
 
 describe('sidebar ordering', function () {
-    test('direct conversations are ordered by latest activity, falling back to creation time', function () {
+    test('direct conversations and groups are ordered together by latest activity, falling back to creation time', function () {
         $third = User::factory()->create(['team_id' => $this->team->id]);
         $fourth = User::factory()->create(['team_id' => $this->team->id]);
 
@@ -359,9 +358,10 @@ describe('sidebar ordering', function () {
         $this->actingAs($this->user)
             ->get(route('chat.index'))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('direct.0.id', $old->id)
-                ->where('direct.1.id', $recentEmpty->id)
-                ->where('direct.2.id', $active->id)
+                ->where('directMessages.0.id', $old->id)
+                ->where('directMessages.1.id', $this->group->id)
+                ->where('directMessages.2.id', $recentEmpty->id)
+                ->where('directMessages.3.id', $active->id)
             );
     });
 });
@@ -392,8 +392,8 @@ describe('read status', function () {
         $this->actingAs($this->colleague)
             ->get(route('chat.index'))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('groups.0.unread_count', 2)
-                ->where('groups.0.last_read_message_id', null)
+                ->where('directMessages.0.unread_count', 2)
+                ->where('directMessages.0.last_read_message_id', null)
             );
 
         participantFor($this->group, $this->colleague)->update(['last_read_message_id' => $read->id]);
@@ -407,9 +407,9 @@ describe('read status', function () {
             ->get(route('chat.index'))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Chat/Index')
-                ->where('groups.0.id', $this->group->id)
-                ->where('groups.0.unread_count', 2)
-                ->where('groups.0.last_read_message_id', $read->id)
+                ->where('directMessages.0.id', $this->group->id)
+                ->where('directMessages.0.unread_count', 2)
+                ->where('directMessages.0.last_read_message_id', $read->id)
             );
     });
 

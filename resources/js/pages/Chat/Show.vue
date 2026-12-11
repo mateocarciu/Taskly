@@ -12,6 +12,7 @@ import { useConversationSocket } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { useMessageViewport } from '@/composables/chat/conversation/useMessageViewport';
 import { useServerStateSync } from '@/composables/chat/conversation/useServerStateSync';
+import { SIDEBAR_PROPS } from '@/composables/chat/sidebar/useSidebarConversations';
 import { useTypingIndicator } from '@/composables/chat/conversation/useTypingIndicator';
 import type {
     ChatConversation,
@@ -26,8 +27,7 @@ const props = defineProps<{
     conversation: ChatConversation;
     messages: ChatMessage[];
     pagination: CursorPagination;
-    direct: ChatConversation[];
-    groups: ChatConversation[];
+    directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
     users: ChatUser[];
 }>();
@@ -67,9 +67,7 @@ const server = useServerStateSync('Chat/Show', [
     'conversation',
     'messages',
     'pagination',
-    'direct',
-    'groups',
-    'channelGroups',
+    ...SIDEBAR_PROPS,
 ]);
 
 const handleSent = (message: ChatMessage) => {
@@ -200,8 +198,7 @@ watch(
         ref="shell"
         :title="displayTitle"
         :active-conversation-id="conversation.id"
-        :direct="direct"
-        :groups="groups"
+        :direct-messages="directMessages"
         :channel-groups="channelGroups"
         :users="users"
     >

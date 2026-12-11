@@ -27,8 +27,9 @@ class ChatService
 
     /**
      * Conversations of the user split for the sidebar, each with its unread count.
+     * Direct messages hold the groups too, most recent first.
      *
-     * @return array{direct: EloquentCollection<int, Conversation>, groups: EloquentCollection<int, Conversation>, channelGroups: Collection<int, array{team: array{id: int, name: string}, channels: EloquentCollection<int, Conversation>}>}
+     * @return array{directMessages: EloquentCollection<int, Conversation>, channelGroups: Collection<int, array{team: array{id: int, name: string}, channels: EloquentCollection<int, Conversation>}>}
      */
     public function listForUser(User $user): array
     {
@@ -53,8 +54,7 @@ class ChatService
             ->get();
 
         return [
-            'direct' => $this->sortByRecentActivity($conversations->where('type', 'direct')),
-            'groups' => $this->sortByRecentActivity($conversations->where('type', 'group')),
+            'directMessages' => $this->sortByRecentActivity($conversations->whereIn('type', ['direct', 'group'])),
             'channelGroups' => $this->groupChannelsByTeam($conversations->where('type', 'channel')),
         ];
     }
