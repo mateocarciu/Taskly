@@ -10,6 +10,11 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
     Bell,
     BellOff,
     CalendarDays,
@@ -38,6 +43,8 @@ const isType = (notification: AppNotification, type: NotificationType) =>
     notification.type === type;
 
 const { getInitials } = useInitials();
+
+const bellAnchor = ref<HTMLElement>();
 
 const page = usePage();
 const unreadCount = computed(() => page.props.notifications.unreadCount);
@@ -196,329 +203,356 @@ const respondTo = (
 </script>
 
 <template>
-    <DropdownMenu @update:open="handleOpenChange">
-        <DropdownMenuTrigger as-child>
-            <Button
-                variant="ghost"
-                size="icon"
-                class="relative rounded-full"
-                aria-label="Notifications"
-            >
-                <Bell class="size-5" />
-                <span
-                    v-if="unreadCount > 0"
-                    class="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-4 font-semibold text-destructive-foreground"
-                >
-                    {{ unreadCount > 9 ? '9+' : unreadCount }}
-                </span>
-            </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-            align="end"
-            :side-offset="8"
-            class="w-[22rem] overflow-hidden p-0 sm:w-96"
-        >
-            <div class="flex items-center justify-between border-b px-4 py-3">
-                <div class="flex items-center gap-2">
-                    <span class="text-sm font-semibold">Notifications</span>
-                    <span
-                        v-if="unreadCount > 0"
-                        class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-                        >{{ unreadCount }} new</span
-                    >
-                </div>
-                <button
-                    v-if="unreadCount > 0"
-                    type="button"
-                    class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                    @click="markAllAsRead"
-                >
-                    <CheckCheck class="size-3.5" />
-                    Mark all as read
-                </button>
-            </div>
-
-            <div class="max-h-[28rem] overflow-y-auto">
-                <div
-                    v-if="isLoadingMore && notifications.length === 0"
-                    class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-muted-foreground"
-                >
-                    <Spinner class="size-4" />
-                    Loading notifications...
-                </div>
-
-                <template v-else-if="notifications.length > 0">
-                    <div
-                        v-for="notification in notifications"
-                        :key="notification.id"
-                        class="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-muted/50"
-                        :class="[
-                            !notification.read_at ? 'bg-primary/2' : '',
-                            isTaskNotification(notification) ||
-                            isType(notification, 'event_invitation')
-                                ? 'cursor-pointer'
-                                : '',
-                        ]"
-                        :role="
-                            isTaskNotification(notification) ||
-                            isType(notification, 'event_invitation')
-                                ? 'button'
-                                : undefined
-                        "
-                        :tabindex="
-                            isTaskNotification(notification) ||
-                            isType(notification, 'event_invitation')
-                                ? 0
-                                : undefined
-                        "
-                        @click="
-                            isTaskNotification(notification)
-                                ? openTask(notification)
-                                : isType(notification, 'event_invitation')
-                                  ? openEvent(notification)
-                                  : undefined
-                        "
-                        @keydown.enter="
-                            isTaskNotification(notification)
-                                ? openTask(notification)
-                                : isType(notification, 'event_invitation')
-                                  ? openEvent(notification)
-                                  : undefined
-                        "
-                    >
-                        <div class="flex items-start gap-3">
-                            <div class="relative mt-0.5 shrink-0">
-                                <Avatar class="size-9">
-                                    <AvatarFallback
-                                        class="text-xs font-medium text-muted-foreground uppercase"
-                                    >
-                                        <template
-                                            v-if="initialsFor(notification)"
-                                        >
-                                            {{ initialsFor(notification) }}
-                                        </template>
-                                        <component
-                                            v-else
-                                            :is="iconFor(notification)"
-                                            class="size-4"
-                                        />
-                                    </AvatarFallback>
-                                </Avatar>
-                                <span
-                                    v-if="initialsFor(notification)"
-                                    class="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border border-border bg-background text-muted-foreground"
-                                >
-                                    <component
-                                        :is="iconFor(notification)"
-                                        class="size-2.5"
-                                        :stroke-width="2.5"
-                                    />
-                                </span>
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <p
-                                    v-if="
-                                        isType(notification, 'event_invitation')
-                                    "
-                                    class="text-sm leading-snug text-foreground"
-                                >
-                                    <span class="font-medium">{{
-                                        notification.data.inviter
-                                    }}</span>
-                                    invited you to
-                                    <span class="font-medium">{{
-                                        notification.data.title
-                                    }}</span>
-                                </p>
-                                <p
-                                    v-else-if="
-                                        isType(notification, 'task_assigned')
-                                    "
-                                    class="text-sm leading-snug text-foreground"
-                                >
-                                    <span class="font-medium">{{
-                                        notification.data.assigner
-                                    }}</span>
-                                    assigned you to
-                                    <span class="font-medium">{{
-                                        notification.data.task_title
-                                    }}</span>
-                                </p>
-                                <p
-                                    v-else-if="
-                                        isType(notification, 'task_commented')
-                                    "
-                                    class="text-sm leading-snug text-foreground"
-                                >
-                                    <span class="font-medium">{{
-                                        notification.data.commenter
-                                    }}</span>
-                                    commented on
-                                    <span class="font-medium">{{
-                                        notification.data.task_title
-                                    }}</span>
-                                </p>
-                                <p
-                                    v-else
-                                    class="text-sm leading-snug text-foreground"
-                                >
-                                    {{
-                                        notification.data.title ??
-                                        'You have a new notification'
-                                    }}
-                                </p>
-
-                                <p
-                                    v-if="
-                                        isType(
-                                            notification,
-                                            'event_invitation',
-                                        ) && eventDateTime(notification)
-                                    "
-                                    class="mt-0.5 text-xs text-muted-foreground"
-                                >
-                                    {{ eventDateTime(notification) }}
-                                </p>
-                                <p
-                                    v-else-if="
-                                        isType(notification, 'task_assigned') &&
-                                        dueDate(notification)
-                                    "
-                                    class="mt-0.5 text-xs text-muted-foreground"
-                                >
-                                    Due {{ dueDate(notification) }}
-                                </p>
-                                <p
-                                    v-else-if="
-                                        isType(
-                                            notification,
-                                            'task_commented',
-                                        ) && notification.data.comment
-                                    "
-                                    class="mt-0.5 line-clamp-2 text-xs text-muted-foreground"
-                                >
-                                    "{{ notification.data.comment }}"
-                                </p>
-                            </div>
-                            <span
-                                class="shrink-0 text-xs text-muted-foreground"
-                                >{{
-                                    relativeTime(notification.created_at)
-                                }}</span
-                            >
-                        </div>
-                        <div
-                            v-if="isType(notification, 'event_invitation')"
-                            class="flex items-center gap-2 pl-12"
+    <span ref="bellAnchor" class="inline-flex">
+        <DropdownMenu @update:open="handleOpenChange">
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <DropdownMenuTrigger as-child>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            class="relative rounded-full"
+                            aria-label="Notifications"
                         >
-                            <template
-                                v-if="response(notification) === 'needs_action'"
+                            <Bell class="size-5" />
+                            <span
+                                v-if="unreadCount > 0"
+                                class="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-4 font-semibold text-destructive-foreground"
                             >
-                                <Button
-                                    size="sm"
-                                    class="h-8"
-                                    @click.stop="
-                                        respondTo(notification, 'accepted')
-                                    "
-                                >
-                                    <Check class="mr-1.5 size-3.5" />
-                                    Accept
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    class="h-8 text-muted-foreground hover:text-foreground"
-                                    @click.stop="
-                                        respondTo(notification, 'declined')
-                                    "
-                                >
-                                    <X class="mr-1.5 size-3.5" />
-                                    Decline
-                                </Button>
-                            </template>
-                            <div v-else class="flex items-center gap-2">
-                                <span
-                                    class="inline-flex items-center gap-1.5 text-xs font-medium"
-                                    :class="
-                                        response(notification) === 'accepted'
-                                            ? 'text-primary'
-                                            : 'text-muted-foreground'
-                                    "
-                                >
-                                    <Check
+                                {{ unreadCount > 9 ? '9+' : unreadCount }}
+                            </span>
+                        </Button>
+                    </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>Notifications</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent
+                :reference="bellAnchor"
+                align="end"
+                :side-offset="8"
+                class="w-[22rem] overflow-hidden p-0 sm:w-96"
+            >
+                <div
+                    class="flex items-center justify-between border-b px-4 py-3"
+                >
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-semibold">Notifications</span>
+                        <span
+                            v-if="unreadCount > 0"
+                            class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+                            >{{ unreadCount }} new</span
+                        >
+                    </div>
+                    <button
+                        v-if="unreadCount > 0"
+                        type="button"
+                        class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                        @click="markAllAsRead"
+                    >
+                        <CheckCheck class="size-3.5" />
+                        Mark all as read
+                    </button>
+                </div>
+
+                <div class="max-h-[28rem] overflow-y-auto">
+                    <div
+                        v-if="isLoadingMore && notifications.length === 0"
+                        class="flex items-center justify-center gap-2 px-4 py-12 text-sm text-muted-foreground"
+                    >
+                        <Spinner class="size-4" />
+                        Loading notifications...
+                    </div>
+
+                    <template v-else-if="notifications.length > 0">
+                        <div
+                            v-for="notification in notifications"
+                            :key="notification.id"
+                            class="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-muted/50"
+                            :class="[
+                                !notification.read_at ? 'bg-primary/2' : '',
+                                isTaskNotification(notification) ||
+                                isType(notification, 'event_invitation')
+                                    ? 'cursor-pointer'
+                                    : '',
+                            ]"
+                            :role="
+                                isTaskNotification(notification) ||
+                                isType(notification, 'event_invitation')
+                                    ? 'button'
+                                    : undefined
+                            "
+                            :tabindex="
+                                isTaskNotification(notification) ||
+                                isType(notification, 'event_invitation')
+                                    ? 0
+                                    : undefined
+                            "
+                            @click="
+                                isTaskNotification(notification)
+                                    ? openTask(notification)
+                                    : isType(notification, 'event_invitation')
+                                      ? openEvent(notification)
+                                      : undefined
+                            "
+                            @keydown.enter="
+                                isTaskNotification(notification)
+                                    ? openTask(notification)
+                                    : isType(notification, 'event_invitation')
+                                      ? openEvent(notification)
+                                      : undefined
+                            "
+                        >
+                            <div class="flex items-start gap-3">
+                                <div class="relative mt-0.5 shrink-0">
+                                    <Avatar class="size-9">
+                                        <AvatarFallback
+                                            class="text-xs font-medium text-muted-foreground uppercase"
+                                        >
+                                            <template
+                                                v-if="initialsFor(notification)"
+                                            >
+                                                {{ initialsFor(notification) }}
+                                            </template>
+                                            <component
+                                                v-else
+                                                :is="iconFor(notification)"
+                                                class="size-4"
+                                            />
+                                        </AvatarFallback>
+                                    </Avatar>
+                                    <span
+                                        v-if="initialsFor(notification)"
+                                        class="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full border border-border bg-background text-muted-foreground"
+                                    >
+                                        <component
+                                            :is="iconFor(notification)"
+                                            class="size-2.5"
+                                            :stroke-width="2.5"
+                                        />
+                                    </span>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <p
                                         v-if="
+                                            isType(
+                                                notification,
+                                                'event_invitation',
+                                            )
+                                        "
+                                        class="text-sm leading-snug text-foreground"
+                                    >
+                                        <span class="font-medium">{{
+                                            notification.data.inviter
+                                        }}</span>
+                                        invited you to
+                                        <span class="font-medium">{{
+                                            notification.data.title
+                                        }}</span>
+                                    </p>
+                                    <p
+                                        v-else-if="
+                                            isType(
+                                                notification,
+                                                'task_assigned',
+                                            )
+                                        "
+                                        class="text-sm leading-snug text-foreground"
+                                    >
+                                        <span class="font-medium">{{
+                                            notification.data.assigner
+                                        }}</span>
+                                        assigned you to
+                                        <span class="font-medium">{{
+                                            notification.data.task_title
+                                        }}</span>
+                                    </p>
+                                    <p
+                                        v-else-if="
+                                            isType(
+                                                notification,
+                                                'task_commented',
+                                            )
+                                        "
+                                        class="text-sm leading-snug text-foreground"
+                                    >
+                                        <span class="font-medium">{{
+                                            notification.data.commenter
+                                        }}</span>
+                                        commented on
+                                        <span class="font-medium">{{
+                                            notification.data.task_title
+                                        }}</span>
+                                    </p>
+                                    <p
+                                        v-else
+                                        class="text-sm leading-snug text-foreground"
+                                    >
+                                        {{
+                                            notification.data.title ??
+                                            'You have a new notification'
+                                        }}
+                                    </p>
+
+                                    <p
+                                        v-if="
+                                            isType(
+                                                notification,
+                                                'event_invitation',
+                                            ) && eventDateTime(notification)
+                                        "
+                                        class="mt-0.5 text-xs text-muted-foreground"
+                                    >
+                                        {{ eventDateTime(notification) }}
+                                    </p>
+                                    <p
+                                        v-else-if="
+                                            isType(
+                                                notification,
+                                                'task_assigned',
+                                            ) && dueDate(notification)
+                                        "
+                                        class="mt-0.5 text-xs text-muted-foreground"
+                                    >
+                                        Due {{ dueDate(notification) }}
+                                    </p>
+                                    <p
+                                        v-else-if="
+                                            isType(
+                                                notification,
+                                                'task_commented',
+                                            ) && notification.data.comment
+                                        "
+                                        class="mt-0.5 line-clamp-2 text-xs text-muted-foreground"
+                                    >
+                                        "{{ notification.data.comment }}"
+                                    </p>
+                                </div>
+                                <span
+                                    class="shrink-0 text-xs text-muted-foreground"
+                                    >{{
+                                        relativeTime(notification.created_at)
+                                    }}</span
+                                >
+                            </div>
+                            <div
+                                v-if="isType(notification, 'event_invitation')"
+                                class="flex items-center gap-2 pl-12"
+                            >
+                                <template
+                                    v-if="
+                                        response(notification) ===
+                                        'needs_action'
+                                    "
+                                >
+                                    <Button
+                                        size="sm"
+                                        class="h-8"
+                                        @click.stop="
+                                            respondTo(notification, 'accepted')
+                                        "
+                                    >
+                                        <Check class="mr-1.5 size-3.5" />
+                                        Accept
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        class="h-8 text-muted-foreground hover:text-foreground"
+                                        @click.stop="
+                                            respondTo(notification, 'declined')
+                                        "
+                                    >
+                                        <X class="mr-1.5 size-3.5" />
+                                        Decline
+                                    </Button>
+                                </template>
+                                <div v-else class="flex items-center gap-2">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 text-xs font-medium"
+                                        :class="
                                             response(notification) ===
                                             'accepted'
+                                                ? 'text-primary'
+                                                : 'text-muted-foreground'
                                         "
-                                        class="size-3.5"
-                                    />
-                                    <X v-else class="size-3.5" />
-                                    You
-                                    {{
-                                        response(notification) === 'accepted'
-                                            ? 'accepted'
-                                            : 'declined'
-                                    }}
-                                </span>
-                                <button
-                                    type="button"
-                                    class="text-xs text-muted-foreground underline hover:text-foreground"
-                                    @click.stop="
-                                        respondTo(
-                                            notification,
-                                            response(notification) ===
+                                    >
+                                        <Check
+                                            v-if="
+                                                response(notification) ===
                                                 'accepted'
-                                                ? 'declined'
-                                                : 'accepted',
-                                        )
-                                    "
-                                >
-                                    {{
-                                        response(notification) === 'accepted'
-                                            ? 'Decline'
-                                            : 'Accept'
-                                    }}
-                                </button>
+                                            "
+                                            class="size-3.5"
+                                        />
+                                        <X v-else class="size-3.5" />
+                                        You
+                                        {{
+                                            response(notification) ===
+                                            'accepted'
+                                                ? 'accepted'
+                                                : 'declined'
+                                        }}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        class="text-xs text-muted-foreground underline hover:text-foreground"
+                                        @click.stop="
+                                            respondTo(
+                                                notification,
+                                                response(notification) ===
+                                                    'accepted'
+                                                    ? 'declined'
+                                                    : 'accepted',
+                                            )
+                                        "
+                                    >
+                                        {{
+                                            response(notification) ===
+                                            'accepted'
+                                                ? 'Decline'
+                                                : 'Accept'
+                                        }}
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                </template>
+                    </template>
 
-                <div
-                    v-else
-                    class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center"
-                >
                     <div
-                        class="flex size-11 items-center justify-center rounded-full bg-muted"
+                        v-else
+                        class="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center"
                     >
-                        <BellOff class="size-5 text-muted-foreground" />
+                        <div
+                            class="flex size-11 items-center justify-center rounded-full bg-muted"
+                        >
+                            <BellOff class="size-5 text-muted-foreground" />
+                        </div>
+                        <p class="text-sm font-medium">You're all caught up</p>
+                        <p class="text-xs text-muted-foreground">
+                            Notifications for invitations, assignments and
+                            comments will appear here.
+                        </p>
                     </div>
-                    <p class="text-sm font-medium">You're all caught up</p>
-                    <p class="text-xs text-muted-foreground">
-                        Notifications for invitations, assignments and comments
-                        will appear here.
-                    </p>
-                </div>
 
-                <div v-if="pagination?.has_more" class="border-t p-2">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        class="h-8 w-full text-xs text-muted-foreground"
-                        :disabled="isLoadingMore"
-                        @click="loadMore"
-                    >
-                        <template v-if="isLoadingMore">
-                            <Spinner class="mr-1.5 size-3.5" />
-                            Loading...
-                        </template>
-                        <template v-else>
-                            Load more notifications
-                            <ChevronDown class="ml-1.5 size-3" />
-                        </template>
-                    </Button>
+                    <div v-if="pagination?.has_more" class="border-t p-2">
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="h-8 w-full text-xs text-muted-foreground"
+                            :disabled="isLoadingMore"
+                            @click="loadMore"
+                        >
+                            <template v-if="isLoadingMore">
+                                <Spinner class="mr-1.5 size-3.5" />
+                                Loading...
+                            </template>
+                            <template v-else>
+                                Load more notifications
+                                <ChevronDown class="ml-1.5 size-3" />
+                            </template>
+                        </Button>
+                    </div>
                 </div>
-            </div>
-        </DropdownMenuContent>
-    </DropdownMenu>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    </span>
 </template>

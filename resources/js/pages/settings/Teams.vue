@@ -18,6 +18,11 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -60,6 +65,8 @@ const breadcrumbItems: BreadcrumbItem[] = [
 
 const isCreateTeamOpen = ref(false);
 const isDeleteTeamOpen = ref(false);
+// Reka's tooltip popper captures the nested dropdown's anchor, so each row's menu is positioned against its own wrapper.
+const actionsAnchors = ref<Record<number, HTMLElement>>({});
 const memberToRemove = ref<TeamMember | null>(null);
 const isRemoveMemberOpen = ref(false);
 
@@ -313,58 +320,93 @@ const canDemote = (member: TeamMember) =>
                                         {{ capitalize(member.role) }}
                                     </span>
 
-                                    <DropdownMenu
+                                    <span
                                         v-if="
                                             canPromote(member) ||
                                             canDemote(member) ||
                                             canRemoveMember(member)
                                         "
+                                        :ref="
+                                            (el) =>
+                                                (actionsAnchors[member.id] =
+                                                    el as HTMLElement)
+                                        "
+                                        class="inline-flex"
                                     >
-                                        <DropdownMenuTrigger as-child>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                class="h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                                            >
-                                                <MoreHorizontal
-                                                    class="size-3.5"
-                                                />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent
-                                            align="end"
-                                            class="w-44"
-                                        >
-                                            <DropdownMenuItem
-                                                v-if="canPromote(member)"
-                                                class="cursor-pointer"
-                                                @click="promote(member)"
-                                            >
-                                                <Shield class="mr-2 size-3.5" />
-                                                <span>Promote to admin</span>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                v-if="canDemote(member)"
-                                                class="cursor-pointer"
-                                                @click="demote(member)"
-                                            >
-                                                <ShieldOff
-                                                    class="mr-2 size-3.5"
-                                                />
-                                                <span>Demote to member</span>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                v-if="canRemoveMember(member)"
-                                                class="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-                                                @click="
-                                                    confirmRemoveMember(member)
+                                        <DropdownMenu>
+                                            <Tooltip>
+                                                <TooltipTrigger as-child>
+                                                    <DropdownMenuTrigger
+                                                        as-child
+                                                    >
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon-sm"
+                                                            class="h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                                                            :aria-label="`Actions for ${member.name}`"
+                                                        >
+                                                            <MoreHorizontal
+                                                                class="size-3.5"
+                                                            />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                </TooltipTrigger>
+                                                <TooltipContent
+                                                    >Actions</TooltipContent
+                                                >
+                                            </Tooltip>
+                                            <DropdownMenuContent
+                                                :reference="
+                                                    actionsAnchors[member.id]
                                                 "
+                                                align="end"
+                                                class="w-44"
                                             >
-                                                <Trash2 class="mr-2 size-3.5" />
-                                                <span>Remove from team</span>
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
+                                                <DropdownMenuItem
+                                                    v-if="canPromote(member)"
+                                                    class="cursor-pointer"
+                                                    @click="promote(member)"
+                                                >
+                                                    <Shield
+                                                        class="mr-2 size-3.5"
+                                                    />
+                                                    <span
+                                                        >Promote to admin</span
+                                                    >
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    v-if="canDemote(member)"
+                                                    class="cursor-pointer"
+                                                    @click="demote(member)"
+                                                >
+                                                    <ShieldOff
+                                                        class="mr-2 size-3.5"
+                                                    />
+                                                    <span
+                                                        >Demote to member</span
+                                                    >
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    v-if="
+                                                        canRemoveMember(member)
+                                                    "
+                                                    class="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                                    @click="
+                                                        confirmRemoveMember(
+                                                            member,
+                                                        )
+                                                    "
+                                                >
+                                                    <Trash2
+                                                        class="mr-2 size-3.5"
+                                                    />
+                                                    <span
+                                                        >Remove from team</span
+                                                    >
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    </span>
                                 </div>
                             </li>
 

@@ -7,7 +7,7 @@ use Illuminate\Validation\Rule;
 trait EventRules
 {
     /**
-     * Common validation rules shared by event store and update requests.
+     * Attendees must belong to the given team.
      *
      * @return array<string, array<mixed>>
      */

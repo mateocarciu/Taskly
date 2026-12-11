@@ -38,15 +38,7 @@ class TaskEvent extends Model
     }
 
     /**
-     * Get the task that owns the event.
-     */
-    public function task(): BelongsTo
-    {
-        return $this->belongsTo(Task::class);
-    }
-
-    /**
-     * Get the user who performed the event.
+     * @return BelongsTo<User, $this>
      */
     public function actor(): BelongsTo
     {

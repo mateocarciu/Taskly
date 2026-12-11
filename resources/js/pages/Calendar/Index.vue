@@ -7,6 +7,11 @@ import FullCalendar, {
 import type { BreadcrumbItem, CalendarEventIndex, TeamMember } from '@/types';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
 import EventDialog from '@/components/calendar/EventDialog.vue';
 import CalendarPageSkeleton from '@/components/calendar/CalendarPageSkeleton.vue';
@@ -152,22 +157,32 @@ onUnmounted(() =>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label="Previous"
-                        @click="view.prev"
-                        ><ChevronLeft class="size-4"
-                    /></Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label="Next"
-                        @click="view.next"
-                        ><ChevronRight class="size-4"
-                    /></Button>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                aria-label="Previous"
+                                @click="view.prev"
+                                ><ChevronLeft class="size-4"
+                            /></Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Previous</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                aria-label="Next"
+                                @click="view.next"
+                                ><ChevronRight class="size-4"
+                            /></Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Next</TooltipContent>
+                    </Tooltip>
                     <Button type="button" variant="outline" @click="view.today">
                         Today
                     </Button>

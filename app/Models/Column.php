@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Column extends Model
@@ -21,15 +20,7 @@ class Column extends Model
     ];
 
     /**
-     * Get the team that owns the column.
-     */
-    public function team(): BelongsTo
-    {
-        return $this->belongsTo(Team::class);
-    }
-
-    /**
-     * Get the tasks for the column.
+     * @return HasMany<Task, $this>
      */
     public function tasks(): HasMany
     {

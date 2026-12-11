@@ -5,6 +5,11 @@ import TaskCommentThreadItem from '@/components/tasks/TaskCommentThreadItem.vue'
 import TaskRichTextEditor from '@/components/tasks/TaskRichTextEditor.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { Task, TaskComment, TaskEvent } from '@/types';
 import {
     AlertTriangle,
@@ -32,7 +37,6 @@ const props = defineProps<{
     replyError?: string;
     postingReply: boolean;
     formatDate: (value: string) => string;
-    getInitials: (value: string) => string;
 }>();
 
 const emit = defineEmits<{
@@ -100,34 +104,40 @@ const activeTab = ref<'discussion' | 'activity'>('discussion');
                             />
                         </div>
 
-                        <div
-                            v-if="dueDateLabel"
-                            :class="[
-                                'flex items-center gap-1.5 transition-colors',
-                                !isDone && isOverdue
-                                    ? 'rounded-md border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive'
-                                    : 'text-xs font-medium text-muted-foreground',
-                            ]"
-                            title="Due date"
-                        >
-                            <AlertTriangle
-                                v-if="!isDone && isOverdue"
-                                class="size-3.5"
-                            />
-                            <Calendar v-else class="size-3.5" />
-                            <span>{{ dueDateLabel }}</span>
-                        </div>
+                        <Tooltip v-if="dueDateLabel">
+                            <TooltipTrigger as-child>
+                                <div
+                                    :class="[
+                                        'flex items-center gap-1.5 transition-colors',
+                                        !isDone && isOverdue
+                                            ? 'rounded-md border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive'
+                                            : 'text-xs font-medium text-muted-foreground',
+                                    ]"
+                                >
+                                    <AlertTriangle
+                                        v-if="!isDone && isOverdue"
+                                        class="size-3.5"
+                                    />
+                                    <Calendar v-else class="size-3.5" />
+                                    <span>{{ dueDateLabel }}</span>
+                                </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Due date</TooltipContent>
+                        </Tooltip>
 
-                        <div
-                            v-if="daysInColumnLabel"
-                            class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-                            title="Time in column"
-                        >
-                            <ClockAlert
-                                class="size-3.5 text-muted-foreground"
-                            />
-                            <span>{{ daysInColumnLabel }}</span>
-                        </div>
+                        <Tooltip v-if="daysInColumnLabel">
+                            <TooltipTrigger as-child>
+                                <div
+                                    class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                                >
+                                    <ClockAlert
+                                        class="size-3.5 text-muted-foreground"
+                                    />
+                                    <span>{{ daysInColumnLabel }}</span>
+                                </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Time in column</TooltipContent>
+                        </Tooltip>
                     </div>
 
                     <div
@@ -214,7 +224,7 @@ const activeTab = ref<'discussion' | 'activity'>('discussion');
                         </Button>
                     </form>
 
-                    <div class="space-y-3">
+                    <div class="space-y-1">
                         <div
                             v-if="commentsList.length === 0"
                             class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground"
@@ -230,8 +240,6 @@ const activeTab = ref<'discussion' | 'activity'>('discussion');
                             :reply-body="replyBody"
                             :reply-error="replyError"
                             :posting-reply="postingReply"
-                            :format-date="formatDate"
-                            :get-initials="getInitials"
                             @start-reply="emit('startReply', $event)"
                             @cancel-reply="emit('cancelReply')"
                             @update-reply-body="emit('updateReplyBody', $event)"

@@ -23,12 +23,9 @@ class NotificationController extends Controller
 
     public function markAsRead(Request $request, DatabaseNotification $notification): RedirectResponse|Response
     {
-        abort_unless(
-            $notification->notifiable()->whereKey($request->user()->getKey())->exists(),
-            403
-        );
+        abort_unless($this->notificationService->isOwnedBy($notification, $request->user()), 403);
 
-        $notification->markAsRead();
+        $this->notificationService->markAsRead($notification);
 
         if ($request->wantsJson()) {
             return response()->noContent();
@@ -39,7 +36,7 @@ class NotificationController extends Controller
 
     public function markAllAsRead(Request $request): RedirectResponse
     {
-        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+        $this->notificationService->markAllAsRead($request->user());
 
         return back();
     }

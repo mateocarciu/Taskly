@@ -1,0 +1,536 @@
+<?php
+
+namespace App\Services;
+
+use App\Events\ConversationUpdated;
+use App\Events\MessageDeleted;
+use App\Events\MessageSent;
+use App\Events\MessageUpdated;
+use App\Events\ReactionToggled;
+use App\Events\UserTyping;
+use App\Models\Conversation;
+use App\Models\ConversationParticipant;
+use App\Models\Message;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+class ChatService
+{
+    public function __construct(private readonly AttachmentService $attachmentService) {}
+
+    public const MESSAGES_PER_PAGE = 30;
+
+    /**
+     * Conversations of the user split for the sidebar, each with its unread count.
+     * Direct messages hold the groups too, most recent first.
+     *
+     * @return array{directMessages: EloquentCollection<int, Conversation>, channelGroups: Collection<int, array{team: array{id: int, name: string}, channels: EloquentCollection<int, Conversation>}>}
+     */
+    public function listForUser(User $user): array
+    {
+        $conversations = $user->conversations()
+            ->with([
+                'users:id,name',
+                'team:id,name',
+                'latestMessage.user:id,name',
+                'latestMessage.attachments',
+            ])
+            ->withCount([
+                // Compare against the user's own pivot row, already joined by the relation.
+                'messages as unread_count' => fn (Builder $query) => $query
+                    ->where('messages.user_id', '!=', $user->id)
+                    ->where('messages.type', '!=', 'system')
+                    ->whereColumn(
+                        'messages.id',
+                        '>',
+                        DB::raw('COALESCE(conversation_participants.last_read_message_id, 0)')
+                    ),
+            ])
+            ->get();
+
+        return [
+            'directMessages' => $this->sortByRecentActivity($conversations->whereIn('type', ['direct', 'group'])),
+            'channelGroups' => $this->groupChannelsByTeam($conversations->where('type', 'channel')),
+        ];
+    }
+
+    /**
+     * Colleagues across the whole company the user can start a conversation with.
+     *
+     * @return EloquentCollection<int, User>
+     */
+    public function listColleagues(User $user): EloquentCollection
+    {
+        return User::query()
+            ->where('id', '!=', $user->id)
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'team_id']);
+    }
+
+    /**
+     * A direct conversation is reused when it already exists for the pair; groups and
+     * channels are always created.
+     *
+     * @param  array{type: 'direct'|'group'|'channel', name?: string|null, description?: string|null, is_private?: bool, team_id?: int|null, user_ids?: list<int>|null}  $data
+     */
+    public function startConversation(array $data, User $user): Conversation
+    {
+        if ($data['type'] === 'direct') {
+            return $this->findOrCreateDirect($user, User::findOrFail($data['user_ids'][0]));
+        }
+
+        return $this->createConversation($data, $user);
+    }
+
+    /**
+     * Runs in a transaction that locks both users, so concurrent requests for the same
+     * pair cannot both create a direct conversation.
+     */
+    public function findOrCreateDirect(User $user, User $other): Conversation
+    {
+        return DB::transaction(function () use ($user, $other): Conversation {
+            // Locked in a stable order to avoid deadlocks.
+            User::query()
+                ->whereKey([$user->id, $other->id])
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id');
+
+            $existing = Conversation::query()
+                ->where('type', 'direct')
+                ->whereNull('team_id')
+                ->whereHas('participants', fn (Builder $query) => $query->where('user_id', $user->id))
+                ->whereHas('participants', fn (Builder $query) => $query->where('user_id', $other->id))
+                ->has('participants', '=', 2)
+                ->first();
+
+            if ($existing) {
+                return $existing->load(Conversation::DISPLAY_RELATIONS);
+            }
+
+            $conversation = Conversation::create([
+                'type' => 'direct',
+                'is_private' => true,
+                'created_by' => $user->id,
+            ]);
+
+            // Direct conversations have no admin: both sides are equal members.
+            $conversation->participants()->createMany([
+                ['user_id' => $user->id, 'role' => 'member'],
+                ['user_id' => $other->id, 'role' => 'member'],
+            ]);
+
+            return $conversation->load(Conversation::DISPLAY_RELATIONS);
+        });
+    }
+
+    /**
+     * Creates a group or a team channel with the creator as admin, and posts a system
+     * message. A public channel automatically includes every member of its team.
+     *
+     * @param  array{type: 'group'|'channel', name?: string|null, description?: string|null, is_private?: bool, team_id?: int|null, user_ids?: list<int>|null}  $data
+     */
+    public function createConversation(array $data, User $creator): Conversation
+    {
+        return DB::transaction(function () use ($data, $creator): Conversation {
+            $type = $data['type'];
+            $isPrivate = (bool) ($data['is_private'] ?? ($type === 'group'));
+
+            $conversation = Conversation::create([
+                'team_id' => $type === 'channel' ? ($data['team_id'] ?? null) : null,
+                'type' => $type,
+                'name' => $this->normalizeName($data['name'] ?? null, $type),
+                'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
+                'is_private' => $isPrivate,
+                'created_by' => $creator->id,
+            ]);
+
+            $memberIds = collect($data['user_ids'] ?? []);
+
+            if ($type === 'channel' && ! $isPrivate && $conversation->team_id) {
+                $memberIds = $memberIds->concat(User::inTeam($conversation->team_id)->pluck('id'));
+            }
+
+            $conversation->participants()->createMany([
+                ['user_id' => $creator->id, 'role' => 'admin'],
+                ...$memberIds
+                    ->map(fn ($id) => (int) $id)
+                    ->unique()
+                    ->reject(fn (int $id) => $id === $creator->id)
+                    ->map(fn (int $id) => ['user_id' => $id, 'role' => 'member'])
+                    ->values()
+                    ->all(),
+            ]);
+
+            $label = $type === 'channel' ? "#{$conversation->name}" : $conversation->name;
+
+            $this->createSystemMessage($conversation, $creator, "{$creator->name} created {$label}.");
+
+            return $conversation->load(Conversation::DISPLAY_RELATIONS);
+        });
+    }
+
+    /**
+     * Channel names are slugs: lowercase, without a leading "#", whitespace as dashes.
+     */
+    private function normalizeName(?string $name, string $type): ?string
+    {
+        if ($name === null) {
+            return null;
+        }
+
+        $name = trim($name);
+
+        if ($type !== 'channel') {
+            return $name;
+        }
+
+        return (string) preg_replace('/\s+/', '-', mb_strtolower(ltrim($name, '#')));
+    }
+
+    /**
+     * Ignores users who are already participants, then announces the added users with a
+     * broadcast system message.
+     *
+     * @param  list<int>  $userIds
+     */
+    public function addParticipants(Conversation $conversation, array $userIds, User $actor): Conversation
+    {
+        $existingIds = $conversation->participants()->pluck('user_id')->all();
+        $newIds = collect($userIds)
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->diff($existingIds)
+            ->values();
+
+        if ($newIds->isEmpty()) {
+            return $conversation->load(Conversation::DISPLAY_RELATIONS);
+        }
+
+        $candidates = User::whereIn('id', $newIds)->orderBy('name')->get(['id', 'name']);
+
+        $systemMessage = DB::transaction(function () use ($conversation, $candidates, $actor): ?Message {
+            // createOrFirst tolerates a concurrent request adding the same user: only rows
+            // actually inserted by this request are announced.
+            $addedUsers = $candidates->filter(fn (User $candidate) => $conversation->participants()
+                ->createOrFirst(['user_id' => $candidate->id], ['role' => 'member'])
+                ->wasRecentlyCreated
+            );
+
+            if ($addedUsers->isEmpty()) {
+                return null;
+            }
+
+            $names = $addedUsers->pluck('name')->join(', ', ' and ');
+
+            return $this->createSystemMessage($conversation, $actor, "{$actor->name} added {$names} to the conversation.");
+        });
+
+        if ($systemMessage) {
+            broadcast(new MessageSent($systemMessage))->toOthers();
+        }
+
+        return $conversation->load(Conversation::DISPLAY_RELATIONS);
+    }
+
+    /**
+     * Hands the admin role over when the leaving user was the last admin, and announces
+     * the departure with a broadcast system message.
+     */
+    public function leaveConversation(Conversation $conversation, User $user): void
+    {
+        $systemMessage = DB::transaction(function () use ($conversation, $user): Message {
+            $conversation->participants()->where('user_id', $user->id)->delete();
+
+            $this->ensureAdmin($conversation);
+
+            return $this->createSystemMessage($conversation, $user, "{$user->name} left the conversation.");
+        });
+
+        broadcast(new MessageSent($systemMessage))->toOthers();
+    }
+
+    /**
+     * Make sure a group or channel that still has participants keeps an admin: when the
+     * last one is gone, the earliest-joined remaining participant is promoted.
+     */
+    public function ensureAdmin(Conversation $conversation): void
+    {
+        if ($conversation->type === 'direct') {
+            return;
+        }
+
+        if ($conversation->participants()->where('role', 'admin')->exists()) {
+            return;
+        }
+
+        $conversation->participants()
+            ->orderBy('joined_at')
+            ->orderBy('id')
+            ->first()
+            ?->update(['role' => 'admin']);
+    }
+
+    private function createSystemMessage(Conversation $conversation, User $author, string $body): Message
+    {
+        return Message::create([
+            'conversation_id' => $conversation->id,
+            'user_id' => $author->id,
+            'body' => $body,
+            'type' => 'system',
+        ]);
+    }
+
+    /**
+     * Most recently active first: by latest message time, falling back to the
+     * conversation creation time when it has no message yet.
+     *
+     * @param  EloquentCollection<int, Conversation>  $conversations
+     * @return EloquentCollection<int, Conversation>
+     */
+    private function sortByRecentActivity(EloquentCollection $conversations): EloquentCollection
+    {
+        $activityKey = fn (Conversation $conversation): array => [
+            ($conversation->latestMessage?->created_at ?? $conversation->created_at)?->getTimestamp() ?? 0,
+            $conversation->latestMessage?->id ?? 0,
+            $conversation->id,
+        ];
+
+        return $conversations
+            ->sort(fn (Conversation $a, Conversation $b) => $activityKey($b) <=> $activityKey($a))
+            ->values();
+    }
+
+    /**
+     * Teams sorted by name, and within a team "general" first, then channels by name.
+     *
+     * @param  EloquentCollection<int, Conversation>  $channels
+     * @return Collection<int, array{team: array{id: int, name: string}, channels: EloquentCollection<int, Conversation>}>
+     */
+    private function groupChannelsByTeam(EloquentCollection $channels): Collection
+    {
+        return $channels
+            ->sortBy(fn (Conversation $channel) => [
+                strtolower($channel->team?->name ?? ''),
+                $channel->name === 'general' ? '0' : '1'.strtolower((string) $channel->name),
+            ])
+            ->groupBy('team_id')
+            ->map(function (EloquentCollection $group): array {
+                $team = $group->first()?->team;
+
+                return [
+                    'team' => $team
+                        ? ['id' => $team->id, 'name' => $team->name]
+                        : ['id' => 0, 'name' => 'General'],
+                    'channels' => $group->values(),
+                ];
+            })
+            ->values()
+            ->toBase();
+    }
+
+    /**
+     * A cursor-paginated slice of messages, oldest first, including soft-deleted ones
+     * (shown as deleted placeholders).
+     *
+     * @return array{items: EloquentCollection<int, Message>, has_more: bool, next_cursor: int|null}
+     */
+    public function listMessages(Conversation $conversation, int $perPage = self::MESSAGES_PER_PAGE, ?int $before = null): array
+    {
+        $fetched = $conversation->messages()
+            ->with(Message::displayRelations())
+            ->when($before, fn (Builder $query) => $query->where('id', '<', $before))
+            ->withTrashed()
+            ->orderByDesc('id')
+            ->limit($perPage + 1)
+            ->get();
+
+        $hasMore = $fetched->count() > $perPage;
+        $items = $fetched->take($perPage)->reverse()->values();
+
+        return [
+            'items' => $items,
+            'has_more' => $hasMore,
+            'next_cursor' => $hasMore ? $items->first()?->id : null,
+        ];
+    }
+
+    /**
+     * Stores the message and its attachments, marks the conversation as read for the
+     * sender, then broadcasts the message and the sidebar update.
+     *
+     * @param  array{body?: string|null, parent_id?: int|null, attachments?: list<UploadedFile>|null}  $data
+     */
+    public function sendMessage(Conversation $conversation, array $data, User $sender): Message
+    {
+        $message = DB::transaction(function () use ($conversation, $data, $sender): Message {
+            $body = trim((string) ($data['body'] ?? ''));
+            $attachments = $data['attachments'] ?? [];
+
+            $message = Message::create([
+                'conversation_id' => $conversation->id,
+                'user_id' => $sender->id,
+                'parent_id' => $data['parent_id'] ?? null,
+                'body' => $body,
+                'type' => ($body === '' && ! empty($attachments)) ? 'file' : 'text',
+            ]);
+
+            $this->attachmentService->store($message, $attachments, $sender);
+
+            $this->markAsRead($conversation, $sender, $message->id);
+
+            return $message;
+        });
+
+        $message->load(Message::displayRelations());
+
+        broadcast(new MessageSent($message))->toOthers();
+
+        // Every participant's sidebar must move this conversation to the top.
+        $this->broadcastConversationUpdated($conversation->id, $message, 'created');
+
+        return $message;
+    }
+
+    /**
+     * Broadcasts the edit, and refreshes the sidebar preview when it is the latest message.
+     */
+    public function updateMessage(Message $message, string $body): Message
+    {
+        $message->update([
+            'body' => trim($body),
+            'edited_at' => now(),
+        ]);
+
+        $message->load(Message::displayRelations());
+
+        broadcast(new MessageUpdated($message))->toOthers();
+
+        if ($this->isLatestMessage($message)) {
+            $this->broadcastConversationUpdated($message->conversation_id, $message, 'updated');
+        }
+
+        return $message;
+    }
+
+    /**
+     * Soft-deletes the message, hard-deletes its attachments (rows and stored files),
+     * then broadcasts the deletion and, for the latest message, the sidebar update.
+     */
+    public function deleteMessage(Message $message): void
+    {
+        // Checked before deletion: once trashed, the message is no longer the latest one.
+        $wasLatest = $this->isLatestMessage($message);
+
+        $attachmentPaths = $message->attachments->pluck('path')->all();
+
+        DB::transaction(function () use ($message): void {
+            $message->attachments()->delete();
+            $message->delete();
+        });
+
+        foreach ($attachmentPaths as $path) {
+            Storage::disk('local')->delete($path);
+        }
+
+        broadcast(new MessageDeleted($message->id, $message->conversation_id))->toOthers();
+
+        // The trashed message is serialized with deleted_at set and an empty body.
+        if ($wasLatest) {
+            $this->broadcastConversationUpdated($message->conversation_id, $message, 'deleted');
+        }
+    }
+
+    /**
+     * Whether the message is the latest (non-deleted) one of its conversation, i.e. the
+     * one shown as the conversation preview in the sidebar.
+     */
+    private function isLatestMessage(Message $message): bool
+    {
+        $latestId = Message::query()
+            ->where('conversation_id', $message->conversation_id)
+            ->max('id');
+
+        return $latestId !== null && (int) $latestId === $message->id;
+    }
+
+    /**
+     * Refresh the sidebar preview of every participant (including the actor's other
+     * tabs/devices). toOthers() only skips the acting socket, which updates its own
+     * sidebar client-side.
+     *
+     * @param  'created'|'updated'|'deleted'  $kind
+     */
+    private function broadcastConversationUpdated(int $conversationId, Message $message, string $kind): void
+    {
+        $participantIds = ConversationParticipant::query()
+            ->where('conversation_id', $conversationId)
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        broadcast(new ConversationUpdated($conversationId, $message, $participantIds, $kind))->toOthers();
+    }
+
+    /**
+     * Broadcasts the new reactions, and returns the message with its reactions reloaded.
+     */
+    public function toggleReaction(Message $message, User $user, string $emoji): Message
+    {
+        $existing = $message->reactions()
+            ->where('user_id', $user->id)
+            ->where('emoji', $emoji)
+            ->first();
+
+        if ($existing) {
+            $existing->delete();
+        } else {
+            // A concurrent identical toggle may have inserted the row in the meantime:
+            // createOrFirst then returns it instead of failing on the unique index.
+            $message->reactions()->createOrFirst([
+                'user_id' => $user->id,
+                'emoji' => $emoji,
+            ]);
+        }
+
+        broadcast(new ReactionToggled($message))->toOthers();
+
+        return $message->load('reactions.user:id,name');
+    }
+
+    /**
+     * Broadcast synchronously (not queued): a late typing indicator is useless.
+     */
+    public function broadcastTyping(User $user, int $conversationId, bool $isTyping): void
+    {
+        broadcast(new UserTyping($user, $conversationId, $isTyping))->toOthers();
+    }
+
+    public function markConversationAsRead(Conversation $conversation, User $user): void
+    {
+        $latestId = $conversation->messages()->max('id');
+
+        if ($latestId) {
+            $this->markAsRead($conversation, $user, (int) $latestId);
+        }
+    }
+
+    /**
+     * The read marker only moves forward, so an older message id never un-reads newer ones.
+     */
+    public function markAsRead(Conversation $conversation, User $user, int $messageId): void
+    {
+        ConversationParticipant::query()
+            ->where('conversation_id', $conversation->id)
+            ->where('user_id', $user->id)
+            ->where(fn (Builder $query) => $query
+                ->whereNull('last_read_message_id')
+                ->orWhere('last_read_message_id', '<', $messageId))
+            ->update(['last_read_message_id' => $messageId]);
+    }
+}

@@ -11,6 +11,7 @@ import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { type BreadcrumbItem } from '@/types';
+import { toast } from 'vue-sonner';
 
 const breadcrumbItems: BreadcrumbItem[] = [
     {
@@ -43,7 +44,8 @@ const breadcrumbItems: BreadcrumbItem[] = [
                         'current_password',
                     ]"
                     class="space-y-6"
-                    v-slot="{ errors, processing, recentlySuccessful }"
+                    v-slot="{ errors, processing }"
+                    @success="toast.success('Password updated.')"
                 >
                     <div class="grid gap-2">
                         <Label for="current_password">Current password</Label>
@@ -89,20 +91,6 @@ const breadcrumbItems: BreadcrumbItem[] = [
                             data-test="update-password-button"
                             >Save password</Button
                         >
-
-                        <Transition
-                            enter-active-class="transition ease-in-out"
-                            enter-from-class="opacity-0"
-                            leave-active-class="transition ease-in-out"
-                            leave-to-class="opacity-0"
-                        >
-                            <p
-                                v-show="recentlySuccessful"
-                                class="text-sm text-neutral-600"
-                            >
-                                Saved.
-                            </p>
-                        </Transition>
                     </div>
                 </Form>
             </div>

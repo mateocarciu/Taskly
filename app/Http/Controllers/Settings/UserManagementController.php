@@ -36,7 +36,7 @@ class UserManagementController extends Controller
             ->with('success', 'User created successfully.');
     }
 
-    public function destroy(Request $request, User $user): RedirectResponse
+    public function destroy(User $user): RedirectResponse
     {
         $this->authorize('delete', $user);
 

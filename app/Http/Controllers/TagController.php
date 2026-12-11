@@ -14,7 +14,7 @@ use Inertia\Response;
 
 class TagController extends Controller
 {
-    public function __construct(private TagService $tagService) {}
+    public function __construct(private readonly TagService $tagService) {}
 
     public function index(Request $request): Response
     {
@@ -43,7 +43,7 @@ class TagController extends Controller
         return to_route('settings.tags.index');
     }
 
-    public function destroy(Request $request, Tag $tag): RedirectResponse
+    public function destroy(Tag $tag): RedirectResponse
     {
         $this->authorize('delete', $tag);
 

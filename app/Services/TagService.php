@@ -9,7 +9,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 class TagService
 {
     /**
-     * List the tags of a team, ordered by name.
+     * @return LengthAwarePaginator<int, Tag>
      */
     public function listForTeam(int $teamId): LengthAwarePaginator
     {
@@ -21,7 +21,7 @@ class TagService
     }
 
     /**
-     * Create a new tag for the user's team.
+     * @param  array{name: string, color: string}  $data
      */
     public function create(array $data, User $user): Tag
     {
@@ -32,18 +32,15 @@ class TagService
     }
 
     /**
-     * Update an existing tag.
+     * @param  array{name?: string, color?: string}  $data
      */
-    public function update(Tag $tag, array $data): bool
+    public function update(Tag $tag, array $data): void
     {
-        return $tag->update($data);
+        $tag->update($data);
     }
 
-    /**
-     * Delete a tag.
-     */
-    public function delete(Tag $tag): ?bool
+    public function delete(Tag $tag): void
     {
-        return $tag->delete();
+        $tag->delete();
     }
 }

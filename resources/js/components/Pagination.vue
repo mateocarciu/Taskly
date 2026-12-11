@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import type { PaginationLink } from '@/types';
 import { router } from '@inertiajs/vue3';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
@@ -25,14 +30,20 @@ const pageLinks = computed(() => {
 
 <template>
     <div class="mt-6 flex items-center justify-end gap-2">
-        <Button
-            variant="outline"
-            size="sm"
-            :disabled="!prevPageUrl"
-            @click="prevPageUrl && router.get(prevPageUrl)"
-        >
-            <ChevronLeft class="size-4" />
-        </Button>
+        <Tooltip>
+            <TooltipTrigger as-child>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label="Previous page"
+                    :disabled="!prevPageUrl"
+                    @click="prevPageUrl && router.get(prevPageUrl)"
+                >
+                    <ChevronLeft class="size-4" />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent>Previous page</TooltipContent>
+        </Tooltip>
 
         <div class="flex items-center gap-1">
             <Button
@@ -46,13 +57,19 @@ const pageLinks = computed(() => {
             </Button>
         </div>
 
-        <Button
-            variant="outline"
-            size="sm"
-            :disabled="!nextPageUrl"
-            @click="nextPageUrl && router.get(nextPageUrl)"
-        >
-            <ChevronRight class="size-4" />
-        </Button>
+        <Tooltip>
+            <TooltipTrigger as-child>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label="Next page"
+                    :disabled="!nextPageUrl"
+                    @click="nextPageUrl && router.get(nextPageUrl)"
+                >
+                    <ChevronRight class="size-4" />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent>Next page</TooltipContent>
+        </Tooltip>
     </div>
 </template>

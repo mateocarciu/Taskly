@@ -20,16 +20,25 @@ class Team extends Model
         'name',
     ];
 
+    /**
+     * @return HasMany<TeamMembership, $this>
+     */
     public function memberships(): HasMany
     {
         return $this->hasMany(TeamMembership::class);
     }
 
+    /**
+     * @return HasMany<Column, $this>
+     */
     public function columns(): HasMany
     {
         return $this->hasMany(Column::class)->orderBy('order');
     }
 
+    /**
+     * @return BelongsToMany<User, $this>
+     */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'team_memberships')->withTimestamps();

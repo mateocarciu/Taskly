@@ -1,4 +1,9 @@
-import { format, formatDistanceToNowStrict } from 'date-fns';
+import {
+    differenceInCalendarDays,
+    format,
+    formatDistanceToNowStrict,
+    isSameDay,
+} from 'date-fns';
 
 const toDate = (value: string | Date | null): Date | null => {
     if (!value) return null;
@@ -47,6 +52,77 @@ export const formatShortTime = (value: string | Date | null): string => {
     if (!date) return '';
 
     return format(date, 'HH:mm');
+};
+
+/**
+ * Check whether two dates fall on the same local calendar day.
+ */
+export const isSameCalendarDay = (
+    first: string | Date | null,
+    second: string | Date | null,
+): boolean => {
+    const firstDate = toDate(first);
+    const secondDate = toDate(second);
+    if (!firstDate || !secondDate) return false;
+
+    return isSameDay(firstDate, secondDate);
+};
+
+/**
+ * Format a chat message timestamp: time-only for today, date + time for earlier days.
+ * Pass `today` (e.g. from `useToday()`) so reactive callers refresh after midnight.
+ */
+export const formatChatTimestamp = (
+    value: string | Date | null,
+    today: Date | number = Date.now(),
+): string => {
+    const date = toDate(value);
+    if (!date) return '';
+
+    return isSameDay(date, today)
+        ? format(date, 'HH:mm')
+        : format(date, 'dd/MM/yyyy, HH:mm');
+};
+
+/**
+ * Format a compact conversation-list timestamp: "HH:mm" today, "Yesterday",
+ * weekday within the last week, otherwise "dd/MM/yy".
+ * Pass `today` (e.g. from `useToday()`) so reactive callers refresh after midnight.
+ */
+export const formatChatListTimestamp = (
+    value: string | Date | null,
+    today: Date | number = Date.now(),
+): string => {
+    const date = toDate(value);
+    if (!date) return '';
+
+    const daysAgo = differenceInCalendarDays(today, date);
+
+    if (daysAgo <= 0) return format(date, 'HH:mm');
+    if (daysAgo === 1) return 'Yesterday';
+    if (daysAgo < 7) return format(date, 'EEE');
+
+    return format(date, 'dd/MM/yy');
+};
+
+/**
+ * Format a chat day separator heading (e.g. "4 December 2026").
+ */
+export const formatChatDayDivider = (value: string | Date | null): string => {
+    const date = toDate(value);
+    if (!date) return '';
+
+    return format(date, 'd MMMM yyyy');
+};
+
+/**
+ * Format a full chat tooltip timestamp (e.g. "Friday, 4 December 2026 at 13:52").
+ */
+export const formatChatFullDateTime = (value: string | Date | null): string => {
+    const date = toDate(value);
+    if (!date) return '';
+
+    return format(date, "EEEE, d MMMM yyyy 'at' HH:mm");
 };
 
 /**

@@ -17,7 +17,7 @@ use Inertia\Response;
 
 class CalendarController extends Controller
 {
-    public function __construct(private CalendarService $calendarService) {}
+    public function __construct(private readonly CalendarService $calendarService) {}
 
     public function index(Request $request): Response
     {
@@ -84,13 +84,9 @@ class CalendarController extends Controller
         $this->authorize('room', $event);
 
         return Inertia::render('Calendar/Room', [
-            'event' => EventResource::make($event->load('organizer:id,name'))->resolve($request),
+            'event' => EventResource::make($this->calendarService->loadForRoom($event))->resolve($request),
             'jitsiDomain' => config('services.jitsi.domain'),
-            'jwt' => $this->calendarService->generateJitsiToken(
-                $request->user(),
-                $event->room_name,
-                $request->user()->id === $event->organizer_id
-            ),
+            'jwt' => $this->calendarService->roomToken($request->user(), $event),
         ]);
     }
 }

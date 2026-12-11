@@ -17,7 +17,6 @@ use App\Services\CommentService;
 use App\Services\TaskService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,8 +24,8 @@ use Inertia\Response;
 class TaskController extends Controller
 {
     public function __construct(
-        private TaskService $taskService,
-        private CommentService $commentService
+        private readonly TaskService $taskService,
+        private readonly CommentService $commentService,
     ) {}
 
     public function index(TaskListRequest $request): Response
@@ -68,7 +67,7 @@ class TaskController extends Controller
         return back();
     }
 
-    public function destroy(Request $request, Task $task): RedirectResponse
+    public function destroy(Task $task): RedirectResponse
     {
         $this->authorize('delete', $task);
 
@@ -88,29 +87,25 @@ class TaskController extends Controller
         ]);
     }
 
-    public function storeComment(TaskCommentStoreRequest $request, Task $task): HttpResponse|JsonResponse
+    public function storeComment(TaskCommentStoreRequest $request, Task $task): HttpResponse
     {
         $this->authorize('comment', $task);
 
-        $validated = $request->validated();
-
-        $this->commentService->createComment($task, $validated, $request->user());
+        $this->commentService->createComment($task, $request->validated(), $request->user());
 
         return response()->noContent();
     }
 
-    public function updateComment(TaskCommentUpdateRequest $request, Task $task, TaskComment $comment): HttpResponse|JsonResponse
+    public function updateComment(TaskCommentUpdateRequest $request, Task $task, TaskComment $comment): HttpResponse
     {
         $this->authorize('update', $comment);
 
-        $validated = $request->validated();
-
-        $this->commentService->updateComment($comment, $validated);
+        $this->commentService->updateComment($comment, $request->validated());
 
         return response()->noContent();
     }
 
-    public function destroyComment(Request $request, Task $task, TaskComment $comment): HttpResponse|JsonResponse
+    public function destroyComment(Task $task, TaskComment $comment): HttpResponse
     {
         $this->authorize('delete', $comment);
 

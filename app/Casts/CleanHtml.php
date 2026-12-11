@@ -19,16 +19,12 @@ class CleanHtml implements CastsAttributes
     }
 
     /**
-     * Prepare the given value for storage.
+     * Sanitizes HTML strings on write, so stored rich text is always safe to render with v-html.
      *
      * @param  array<string, mixed>  $attributes
      */
     public function set(Model $model, string $key, mixed $value, array $attributes): mixed
     {
-        if ($value === null) {
-            return null;
-        }
-
         if (! is_string($value)) {
             return $value;
         }

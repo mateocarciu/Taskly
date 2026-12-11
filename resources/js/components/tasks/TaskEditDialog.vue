@@ -9,7 +9,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { formatDateTime as formatTaskDateTime } from '@/composables/useDateFormatter';
-import { useInitials } from '@/composables/useInitials';
 import { ensureMinimumDelay } from '@/lib/utils';
 import { show, update } from '@/routes/tasks';
 import comments from '@/routes/tasks/comments';
@@ -25,7 +24,6 @@ const props = defineProps<{
     availableTags?: Tag[];
 }>();
 
-const { getInitials } = useInitials();
 const isOpen = defineModel<boolean>('open', { default: false });
 const taskDetails = ref<Task | null>(null);
 const isLoadingDetails = ref(false);
@@ -379,7 +377,6 @@ watch(
                         :reply-error="replyForm.errors.body"
                         :posting-reply="replyForm.processing"
                         :format-date="formatDate"
-                        :get-initials="getInitials"
                         @submit-comment="submitComment"
                         @update-comment-body="commentForm.body = $event"
                         @start-reply="startReply"

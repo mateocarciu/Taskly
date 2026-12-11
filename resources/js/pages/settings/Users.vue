@@ -15,6 +15,11 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import CreateUserDialog from '@/components/users/CreateUserDialog.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
@@ -46,6 +51,9 @@ const page = usePage();
 const currentUser = computed(() => page.props.auth.user);
 
 const isCreateUserOpen = ref(false);
+
+// Reka's tooltip popper captures the nested dropdown's anchor, so each row's menu is positioned against its own wrapper.
+const actionsAnchors = ref<Record<number, HTMLElement>>({});
 
 const userToDelete = ref<User | null>(null);
 const isDeleteUserOpen = ref(false);
@@ -192,53 +200,83 @@ const canDeleteUser = (user: User) => {
                                         {{ capitalize(u.role) }}
                                     </span>
 
-                                    <DropdownMenu
+                                    <span
                                         v-if="
                                             (isOwner &&
                                                 u.id !== currentUser?.id) ||
                                             canDeleteUser(u)
                                         "
+                                        :ref="
+                                            (el) =>
+                                                (actionsAnchors[u.id] =
+                                                    el as HTMLElement)
+                                        "
+                                        class="inline-flex"
                                     >
-                                        <DropdownMenuTrigger as-child>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                class="h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                                            >
-                                                <MoreHorizontal
-                                                    class="size-3.5"
-                                                />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent
-                                            align="end"
-                                            class="w-48"
-                                        >
-                                            <DropdownMenuItem
-                                                v-if="
-                                                    isOwner &&
-                                                    u.id !== currentUser?.id
+                                        <DropdownMenu>
+                                            <Tooltip>
+                                                <TooltipTrigger as-child>
+                                                    <DropdownMenuTrigger
+                                                        as-child
+                                                    >
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon-sm"
+                                                            class="h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                                                            :aria-label="`Actions for ${u.name}`"
+                                                        >
+                                                            <MoreHorizontal
+                                                                class="size-3.5"
+                                                            />
+                                                        </Button>
+                                                    </DropdownMenuTrigger>
+                                                </TooltipTrigger>
+                                                <TooltipContent
+                                                    >Actions</TooltipContent
+                                                >
+                                            </Tooltip>
+                                            <DropdownMenuContent
+                                                :reference="
+                                                    actionsAnchors[u.id]
                                                 "
-                                                class="cursor-pointer"
-                                                @click="
-                                                    confirmTransferOwnership(u)
-                                                "
+                                                align="end"
+                                                class="w-48"
                                             >
-                                                <ArrowLeftRight
-                                                    class="mr-2 size-3.5"
-                                                />
-                                                <span>Transfer ownership</span>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                v-if="canDeleteUser(u)"
-                                                class="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-                                                @click="confirmDeleteUser(u)"
-                                            >
-                                                <Trash2 class="mr-2 size-3.5" />
-                                                <span>Delete user</span>
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
+                                                <DropdownMenuItem
+                                                    v-if="
+                                                        isOwner &&
+                                                        u.id !== currentUser?.id
+                                                    "
+                                                    class="cursor-pointer"
+                                                    @click="
+                                                        confirmTransferOwnership(
+                                                            u,
+                                                        )
+                                                    "
+                                                >
+                                                    <ArrowLeftRight
+                                                        class="mr-2 size-3.5"
+                                                    />
+                                                    <span
+                                                        >Transfer
+                                                        ownership</span
+                                                    >
+                                                </DropdownMenuItem>
+                                                <DropdownMenuItem
+                                                    v-if="canDeleteUser(u)"
+                                                    class="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                                    @click="
+                                                        confirmDeleteUser(u)
+                                                    "
+                                                >
+                                                    <Trash2
+                                                        class="mr-2 size-3.5"
+                                                    />
+                                                    <span>Delete user</span>
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    </span>
                                 </div>
                             </li>
 

@@ -17,8 +17,7 @@ class EventUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        $event = $this->route('event');
-        $teamId = $event?->calendar?->team_id ?? $this->user()?->team_id;
+        $teamId = $this->route('event')?->calendar?->team_id ?? $this->user()?->team_id;
 
         return $this->eventRules($teamId);
     }

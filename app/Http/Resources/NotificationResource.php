@@ -8,6 +8,7 @@ use App\Notifications\TaskCommented;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Notifications\DatabaseNotification;
 
 class NotificationResource extends JsonResource
 {
@@ -26,8 +27,9 @@ class NotificationResource extends JsonResource
     ];
 
     /**
-     * Transform a page of notifications into the payload the dropdown loads.
+     * The payload the notifications dropdown loads page by page.
      *
+     * @param  LengthAwarePaginator<int, DatabaseNotification>  $notifications
      * @return array{data: array<int, array<string, mixed>>, pagination: array{current_page: int, last_page: int, total: int, has_more: bool}}
      */
     public static function paginated(LengthAwarePaginator $notifications, Request $request): array

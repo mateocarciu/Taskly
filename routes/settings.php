@@ -22,11 +22,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:6,1')
         ->name('user-password.update');
 
-    Route::get('settings/appearance', function () {
-        return Inertia::render('settings/Appearance');
-    })->name('appearance.edit');
+    Route::get('settings/appearance', fn () => Inertia::render('settings/Appearance'))->name('appearance.edit');
 
-    // Team management
     Route::get('settings/teams', [TeamController::class, 'index'])
         ->name('teams.index');
     Route::post('settings/teams', [TeamController::class, 'store'])
@@ -38,7 +35,6 @@ Route::middleware('auth')->group(function () {
     Route::post('settings/teams/{team}/switch', [TeamController::class, 'switch'])
         ->name('teams.switch');
 
-    // Team member management (owner/admin only)
     Route::post('settings/teams/{team}/members', [TeamController::class, 'addMember'])
         ->name('teams.members.store');
     Route::delete('settings/teams/{team}/members/{user}', [TeamController::class, 'removeMember'])
@@ -48,14 +44,12 @@ Route::middleware('auth')->group(function () {
     Route::patch('settings/teams/{team}/members/{user}/demote', [TeamController::class, 'demote'])
         ->name('teams.members.demote');
 
-    // Other settings
     Route::get('settings/two-factor', [TwoFactorAuthenticationController::class, 'show'])
         ->name('two-factor.show');
 
     Route::get('settings/columns', [ColumnSettingsController::class, 'index'])
         ->name('settings.columns.index');
 
-    // User management (owner/admin only)
     Route::get('settings/users', [UserManagementController::class, 'index'])
         ->name('settings.users.index');
     Route::post('settings/users', [UserManagementController::class, 'store'])

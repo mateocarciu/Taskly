@@ -4,57 +4,68 @@ namespace App\Services;
 
 use App\Models\Column;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class ColumnService
 {
     /**
-     * Create a new column.
+     * @return EloquentCollection<int, Column>
+     */
+    public function listForTeam(?int $teamId): EloquentCollection
+    {
+        return Column::query()
+            ->where('team_id', $teamId)
+            ->orderBy('order')
+            ->get();
+    }
+
+    /**
+     * New columns are appended after the team's last column.
+     *
+     * @param  array{name: string, type?: ?string}  $data
      */
     public function createColumn(array $data, User $user): Column
     {
-        $order = Column::where('team_id', $user->team_id)->max('order');
-        $order = $order !== null ? $order + 1 : 0;
+        $lastOrder = Column::where('team_id', $user->team_id)->max('order');
 
         return Column::create([
             'name' => $data['name'],
             'type' => $data['type'] ?? 'todo',
             'team_id' => $user->team_id,
-            'order' => $order,
+            'order' => $lastOrder !== null ? $lastOrder + 1 : 0,
         ]);
     }
 
     /**
-     * Update an existing column.
+     * @param  array{name: string, type?: string}  $data
      */
-    public function updateColumn(Column $column, array $data): bool
+    public function updateColumn(Column $column, array $data): void
     {
-        return $column->update($data);
+        $column->update($data);
     }
 
     /**
-     * Update the sequence order of a column.
+     * Renumbers every column of the team from 0 inside a locked transaction, so
+     * concurrent moves never leave duplicate or missing positions. An out-of-range
+     * order is clamped to the first or last position.
      */
     public function updateSequence(Column $column, int $newOrder): void
     {
         DB::transaction(function () use ($column, $newOrder): void {
-            $columns = Column::query()
+            $orderedIds = Column::query()
                 ->where('team_id', $column->team_id)
                 ->orderBy('order')
                 ->orderBy('id')
                 ->lockForUpdate()
-                ->get(['id']);
-
-            $orderedIds = $columns->pluck('id')->values()->all();
+                ->pluck('id')
+                ->all();
 
             $currentIndex = array_search($column->id, $orderedIds, true);
-            if ($currentIndex === false) {
-                return;
-            }
-
             $targetIndex = max(0, min($newOrder, count($orderedIds) - 1));
-            if ($targetIndex === $currentIndex) {
+
+            if ($currentIndex === false || $targetIndex === $currentIndex) {
                 return;
             }
 
@@ -70,9 +81,9 @@ class ColumnService
     }
 
     /**
-     * Delete a column.
+     * @throws ValidationException when the column still contains tasks
      */
-    public function deleteColumn(Column $column): ?bool
+    public function deleteColumn(Column $column): void
     {
         if ($column->tasks()->exists()) {
             throw ValidationException::withMessages([
@@ -80,6 +91,6 @@ class ColumnService
             ]);
         }
 
-        return $column->delete();
+        $column->delete();
     }
 }
