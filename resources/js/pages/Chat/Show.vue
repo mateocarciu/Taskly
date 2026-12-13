@@ -17,10 +17,9 @@ import { useTypingIndicator } from '@/composables/chat/conversation/useTypingInd
 import type {
     ChatConversation,
     ChatMessage,
-    ChatUser,
-    CursorPagination,
     TeamChannelGroup,
 } from '@/types/chat';
+import type { CursorPagination } from '@/types';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{
@@ -29,7 +28,6 @@ const props = defineProps<{
     pagination: CursorPagination;
     directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
-    users: ChatUser[];
 }>();
 
 const conversationId = computed(() => props.conversation.id);
@@ -200,13 +198,12 @@ watch(
         :active-conversation-id="conversation.id"
         :direct-messages="directMessages"
         :channel-groups="channelGroups"
-        :users="users"
     >
         <section
             class="relative flex min-w-0 flex-1 flex-col bg-background"
             :aria-label="`Conversation ${displayTitle}`"
         >
-            <ConversationHeader :conversation="conversation" :users="users" />
+            <ConversationHeader :conversation="conversation" />
 
             <div class="relative min-h-0 flex-1">
                 <div

@@ -41,6 +41,7 @@ test('non participants are forbidden', function (string $method, string $route, 
     'add participants' => ['postJson', 'conversations.participants.store', fn () => ['user_ids' => [$this->colleague->id]]],
     'leave' => ['delete', 'conversations.leave', []],
     'mark as read' => ['postJson', 'conversations.read', []],
+    'list members' => ['getJson', 'conversations.participants.index', []],
 ]);
 
 describe('index', function () {
@@ -62,7 +63,7 @@ describe('index', function () {
                 ->where('channelGroups.0.team.id', $this->team->id)
                 ->has('channelGroups.0.channels', 1)
                 ->where('channelGroups.0.channels.0.name', 'random')
-                ->has('users', 2)
+                ->missing('users')
             );
 
         $this->actingAs($this->outsider)
@@ -71,6 +72,92 @@ describe('index', function () {
                 ->component('Chat/Index')
                 ->has('directMessages', 0)
             );
+    });
+});
+
+describe('participant preview', function () {
+    test('lists a few participants by name with the count and the user role, never the whole list', function () {
+        $members = collect(range(1, 6))->map(fn (int $index) => conversationTeamMember($this->team, ['name' => "Member {$index}"]));
+        $big = $this->chat->createConversation([
+            'type' => 'group',
+            'user_ids' => $members->pluck('id')->all(),
+        ], $this->colleague);
+
+        $this->actingAs($this->user)
+            ->get(route('chat.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('directMessages', fn ($conversations) => collect($conversations)->contains(fn (array $conversation) => $conversation['id'] === $this->group->id
+                    && $conversation['participant_count'] === 2
+                    && $conversation['role'] === 'admin'
+                    && ! array_key_exists('participants', $conversation))));
+
+        $this->actingAs($members->first())
+            ->get(route('chat.show', $big))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('conversation.participant_count', 7)
+                ->where('conversation.role', 'member')
+                ->where('conversation.participant_preview', fn ($preview) => collect($preview)->pluck('name')->all()
+                    === $members->push($this->colleague)->pluck('name')->sort()->take(Conversation::PARTICIPANT_PREVIEW_SIZE)->values()->all()));
+    });
+});
+
+describe('members', function () {
+    test('lists the members admins first, then by name, one page at a time', function () {
+        $members = User::factory()
+            ->count(ChatService::PARTICIPANTS_PER_PAGE)
+            ->sequence(fn ($sequence) => ['name' => 'Member '.str_pad((string) $sequence->index, 3, '0', STR_PAD_LEFT)])
+            ->create();
+        $this->chat->addParticipants($this->group, $members->pluck('id')->all(), $this->user);
+
+        $first = $this->actingAs($this->colleague)
+            ->getJson(route('conversations.participants.index', $this->group))
+            ->assertOk()
+            ->assertJsonCount(ChatService::PARTICIPANTS_PER_PAGE, 'data')
+            ->assertJsonPath('data.0', ['id' => $this->user->id, 'name' => $this->user->name, 'role' => 'admin'])
+            ->assertJsonPath('pagination.has_more', true)
+            ->json();
+
+        $second = $this->getJson(route('conversations.participants.index', [$this->group, 'cursor' => $first['pagination']['next_cursor']]))
+            ->assertOk()
+            ->assertJsonPath('pagination.has_more', false)
+            ->json();
+
+        $ids = collect([...$first['data'], ...$second['data']])->pluck('id');
+
+        expect($ids)->toHaveCount(ChatService::PARTICIPANTS_PER_PAGE + 2)
+            ->and($ids->unique())->toHaveCount(ChatService::PARTICIPANTS_PER_PAGE + 2)
+            ->and(collect($second['data'])->pluck('role')->unique()->all())->toBe(['member']);
+    });
+});
+
+describe('users to add', function () {
+    test('offers only people who can still join a channel', function () {
+        $channel = conversationChannel($this->team, 'Ops', $this->user, private: true);
+        $teammate = conversationTeamMember($this->team);
+
+        $ids = collect($this->actingAs($this->user)
+            ->getJson(route('users.index', ['conversation_id' => $channel->id]))
+            ->assertOk()
+            ->json('data'))->pluck('id');
+
+        expect($ids)->toContain($this->colleague->id, $teammate->id)
+            ->not->toContain($this->user->id, $this->outsider->id);
+    });
+
+    test('leaves out the participants of a group, whatever their team', function () {
+        $ids = collect($this->actingAs($this->user)
+            ->getJson(route('users.index', ['conversation_id' => $this->group->id]))
+            ->assertOk()
+            ->json('data'))->pluck('id');
+
+        expect($ids)->toContain($this->outsider->id)
+            ->not->toContain($this->user->id, $this->colleague->id);
+    });
+
+    test('forbids listing them for a conversation the user cannot add people to', function () {
+        $this->actingAs($this->outsider)
+            ->getJson(route('users.index', ['conversation_id' => $this->group->id]))
+            ->assertForbidden();
     });
 });
 
@@ -95,7 +182,6 @@ describe('show', function () {
                 ->where('pagination.next_cursor', $expectedIds[0])
                 ->has('directMessages')
                 ->has('channelGroups')
-                ->has('users')
             );
 
         expect(collect($response->inertiaProps('messages'))->pluck('id')->all())->toBe($expectedIds);
@@ -128,7 +214,6 @@ describe('show', function () {
                 ->reloadOnly(['directMessages', 'channelGroups'], fn (Assert $reload) => $reload
                     ->missing('messages')
                     ->missing('pagination')
-                    ->missing('users')
                     ->where('directMessages.0.unread_count', 1)
                 )
                 ->reloadOnly('messages', fn (Assert $reload) => $reload
@@ -210,6 +295,28 @@ describe('store', function () {
                 'user_ids' => [$this->colleague->id],
             ])
             ->assertRedirect(route('chat.show', Conversation::where('name', 'Ops')->firstOrFail()));
+    });
+
+    test('a private channel accepts anyone the user picker offers for its team, admins of other teams included', function () {
+        $admin = conversationTeamMember($this->otherTeam, ['role' => 'admin']);
+
+        $offeredIds = collect($this->actingAs($this->user)
+            ->getJson(route('users.index', ['team_id' => $this->team->id, 'exclude_self' => 1]))
+            ->assertOk()
+            ->json('data'))->pluck('id');
+
+        expect($offeredIds)->toContain($this->colleague->id, $admin->id)->not->toContain($this->outsider->id);
+
+        $channel = $this->postJson(route('conversations.store'), [
+            'type' => 'channel',
+            'name' => 'staff',
+            'team_id' => $this->team->id,
+            'is_private' => true,
+            'user_ids' => $offeredIds->all(),
+        ])->assertCreated();
+
+        expect(Conversation::findOrFail($channel->json('id'))->participants()->pluck('user_id'))
+            ->toContain($this->user->id, ...$offeredIds->all());
     });
 
     test('public channels include every team member, private channels only the selected ones', function () {

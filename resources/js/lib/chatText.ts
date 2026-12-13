@@ -15,3 +15,22 @@ export const stripChatFormatting = (body: string | null | undefined): string =>
  */
 export const attachmentSummary = (count: number): string =>
     count > 1 ? `${count} attachments` : 'Attachment';
+
+const UNTITLED_GROUP_NAMES = 3;
+
+/**
+ * The name of a group without a title, from the other participants the client knows
+ * (a preview) and how many there are in all: "Ana, Bo, Cy +2".
+ */
+export const untitledGroupName = (
+    names: string[],
+    otherCount: number,
+    fallback: string,
+): string => {
+    const shown = names.slice(0, UNTITLED_GROUP_NAMES);
+    if (shown.length === 0) return fallback;
+
+    const rest = otherCount - shown.length;
+
+    return rest > 0 ? `${shown.join(', ')} +${rest}` : shown.join(', ');
+};

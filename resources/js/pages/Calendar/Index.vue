@@ -4,7 +4,7 @@ import { Head, usePage } from '@inertiajs/vue3';
 import FullCalendar, {
     type CalendarApi as FullCalendarApi,
 } from '@fullcalendar/vue3';
-import type { BreadcrumbItem, CalendarEventIndex, TeamMember } from '@/types';
+import type { BreadcrumbItem, CalendarEventIndex } from '@/types';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,7 +22,6 @@ import { ensureMinimumDelay } from '@/lib/utils';
 
 const props = defineProps<{
     events?: CalendarEventIndex[];
-    teamMembers: TeamMember[];
     view?: string | null;
     start?: string | null;
     end?: string | null;
@@ -236,7 +235,6 @@ onUnmounted(() =>
         </div>
         <EventDialog
             v-model:open="dialog.isOpen"
-            :team-members="teamMembers"
             :default-start="dialog.defaultStart"
             :default-end="dialog.defaultEnd"
             :event="dialog.event"

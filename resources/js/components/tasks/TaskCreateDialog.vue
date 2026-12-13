@@ -2,7 +2,6 @@
 import InputError from '@/components/InputError.vue';
 import DateTimeField from '@/components/calendar/DateTimeField.vue';
 import TagSelector from '@/components/tags/TagSelector.vue';
-import TaskAssigneeSelect from '@/components/tasks/TaskAssigneeSelect.vue';
 import TaskRichTextEditor from '@/components/tasks/TaskRichTextEditor.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,21 +16,28 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import UserCombobox from '@/components/users/UserCombobox.vue';
 import { store } from '@/routes/tasks';
-import type { AppPageProps, Tag, TaskForm, TeamMember } from '@/types';
+import type { AppPageProps, Tag, TaskForm } from '@/types';
+import type { UserLabel } from '@/types/users';
 import { useForm, usePage } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 
 defineProps<{
-    teamMembers: TeamMember[];
+    teamId: number | null;
     availableTags?: Tag[];
 }>();
 
 const page = usePage<AppPageProps>();
 const isOpen = ref(false);
 const currentUserId = computed(() => page.props.auth.user.id ?? null);
+// Both people default to the current user, who may not be on the first page of results.
+const currentUser = computed<UserLabel>(() => ({
+    id: page.props.auth.user.id,
+    name: page.props.auth.user.name,
+}));
 
 const form = useForm<TaskForm>({
     title: '',
@@ -130,10 +136,12 @@ const submit = () => {
 
                         <div class="grid gap-2">
                             <Label>Assigned to</Label>
-                            <TaskAssigneeSelect
-                                :allow-unassigned="true"
+                            <UserCombobox
                                 v-model="form.assigned_to"
-                                :team-members="teamMembers"
+                                :selected="currentUser"
+                                none-label="Unassigned"
+                                heading="Assign task"
+                                :team-id="teamId"
                             />
                             <InputError :message="form.errors.assigned_to" />
                         </div>
@@ -142,10 +150,11 @@ const submit = () => {
                     <div class="grid items-start gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label>Reporter</Label>
-                            <TaskAssigneeSelect
+                            <UserCombobox
                                 v-model="form.created_by"
-                                :team-members="teamMembers"
-                                :allow-unassigned="false"
+                                :selected="currentUser"
+                                heading="Set reporter"
+                                :team-id="teamId"
                             />
                             <InputError :message="form.errors.created_by" />
                         </div>

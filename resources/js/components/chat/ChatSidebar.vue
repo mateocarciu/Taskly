@@ -16,7 +16,6 @@ import { useSidebarSearch } from '@/composables/chat/sidebar/useSidebarSearch';
 import { cn } from '@/lib/utils';
 import type {
     ChatConversation,
-    ChatUser,
     TeamChannelGroup,
     ConversationMode,
 } from '@/types/chat';
@@ -51,7 +50,6 @@ const props = defineProps<{
     activeConversationId: number | null;
     directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
-    users: ChatUser[];
 }>();
 
 const page = usePage();
@@ -193,7 +191,6 @@ defineExpose({ applyActivity });
 
         <NewConversationModal
             v-model:open="isModalOpen"
-            :users="users"
             :initial-mode="modalMode"
             :initial-team-id="modalTeamId"
         />

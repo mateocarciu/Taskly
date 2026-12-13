@@ -12,7 +12,7 @@ import { formatDateTime as formatTaskDateTime } from '@/composables/useDateForma
 import { ensureMinimumDelay } from '@/lib/utils';
 import { show, update } from '@/routes/tasks';
 import comments from '@/routes/tasks/comments';
-import type { Tag, Task, TaskComment, TaskEvent, TeamMember } from '@/types';
+import type { Tag, Task, TaskComment, TaskEvent } from '@/types';
 import { useForm, useHttp } from '@inertiajs/vue3';
 import { X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
@@ -20,7 +20,7 @@ import { toast } from 'vue-sonner';
 
 const props = defineProps<{
     task: Task | null;
-    teamMembers: TeamMember[];
+    teamId: number | null;
     availableTags?: Tag[];
 }>();
 
@@ -341,7 +341,9 @@ watch(
                 >
                     <TaskEditFormPanel
                         :form="form"
-                        :team-members="teamMembers"
+                        :team-id="teamId"
+                        :assignee="activeTask?.assignee ?? null"
+                        :reporter="activeTask?.creator ?? null"
                         :initial-tags="activeTask?.tags"
                         :available-tags="availableTags"
                         :is-loading-details="isLoadingDetails"

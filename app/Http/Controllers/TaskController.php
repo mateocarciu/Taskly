@@ -36,9 +36,9 @@ class TaskController extends Controller
 
         return Inertia::render('Tasks', [
             'columns' => Inertia::defer(fn () => ColumnResource::collection($data['columns'])),
-            'teamMembers' => $data['teamMembers'],
             'tags' => TagResource::collection($data['tags'])->resolve($request),
             'filters' => $filters,
+            'filteredAssignee' => $data['filteredAssignee']?->only(['id', 'name']),
         ]);
     }
 

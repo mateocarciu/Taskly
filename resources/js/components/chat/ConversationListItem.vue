@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GroupAvatar from '@/components/chat/GroupAvatar.vue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
     Tooltip,
@@ -11,7 +12,11 @@ import {
 } from '@/composables/useDateFormatter';
 import { useInitials } from '@/composables/useInitials';
 import { useToday } from '@/composables/useToday';
-import { attachmentSummary, stripChatFormatting } from '@/lib/chatText';
+import {
+    attachmentSummary,
+    stripChatFormatting,
+    untitledGroupName,
+} from '@/lib/chatText';
 import { cn } from '@/lib/utils';
 import { show } from '@/routes/chat';
 import type { ChatConversation } from '@/types/chat';
@@ -42,7 +47,7 @@ const unreadLabel = computed(() =>
 );
 
 const otherParticipants = computed(() =>
-    props.conversation.participants.filter(
+    props.conversation.participant_preview.filter(
         (participant) => participant.id !== props.currentUserId,
     ),
 );
@@ -60,14 +65,14 @@ const displayName = computed(() => {
 
     if (conversation.name) return conversation.name;
 
-    return (
-        otherParticipants.value
-            .map((participant) => participant.name.split(' ')[0])
-            .join(', ') || 'Untitled group'
+    return untitledGroupName(
+        otherParticipants.value.map(
+            (participant) => participant.name.split(' ')[0],
+        ),
+        conversation.participant_count - 1,
+        'Untitled group',
     );
 });
-
-const groupAvatars = computed(() => otherParticipants.value.slice(0, 2));
 
 const snippet = computed(() => {
     const message = props.conversation.latest_message;
@@ -149,35 +154,13 @@ const fullTimestamp = computed(() =>
             </AvatarFallback>
         </Avatar>
 
-        <div v-else class="relative size-8 shrink-0" aria-hidden="true">
-            <template v-if="groupAvatars.length > 1">
-                <Avatar
-                    class="absolute top-0 left-0 size-6 border-2 border-sidebar"
-                >
-                    <AvatarFallback
-                        class="bg-muted text-[9px] font-semibold text-muted-foreground"
-                    >
-                        {{ getInitials(groupAvatars[0].name) }}
-                    </AvatarFallback>
-                </Avatar>
-                <Avatar
-                    class="absolute right-0 bottom-0 size-6 border-2 border-sidebar"
-                >
-                    <AvatarFallback
-                        class="bg-primary/15 text-[9px] font-semibold text-primary"
-                    >
-                        {{ getInitials(groupAvatars[1].name) }}
-                    </AvatarFallback>
-                </Avatar>
-            </template>
-            <Avatar v-else class="size-8 border border-sidebar-border">
-                <AvatarFallback
-                    class="bg-muted text-[11px] font-semibold text-muted-foreground"
-                >
-                    {{ getInitials(displayName) }}
-                </AvatarFallback>
-            </Avatar>
-        </div>
+        <GroupAvatar
+            v-else
+            :others="otherParticipants"
+            :participant-count="conversation.participant_count"
+            :name="displayName"
+            :active="active"
+        />
 
         <span v-if="conversation.type === 'channel'" class="min-w-0 flex-1">
             <span

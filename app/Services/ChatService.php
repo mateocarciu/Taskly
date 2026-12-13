@@ -15,6 +15,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -24,6 +25,8 @@ class ChatService
     public function __construct(private readonly AttachmentService $attachmentService) {}
 
     public const MESSAGES_PER_PAGE = 30;
+
+    public const PARTICIPANTS_PER_PAGE = 50;
 
     /**
      * Conversations of the user split for the sidebar, each with its unread count.
@@ -35,12 +38,12 @@ class ChatService
     {
         $conversations = $user->conversations()
             ->with([
-                'users:id,name',
-                'team:id,name',
+                ...Conversation::displayRelations(),
                 'latestMessage.user:id,name',
                 'latestMessage.attachments',
             ])
             ->withCount([
+                'participants',
                 // Compare against the user's own pivot row, already joined by the relation.
                 'messages as unread_count' => fn (Builder $query) => $query
                     ->where('messages.user_id', '!=', $user->id)
@@ -60,16 +63,20 @@ class ChatService
     }
 
     /**
-     * Colleagues across the whole company the user can start a conversation with.
+     * Admins first, then by name. The role comes from the participant row, not from the
+     * user's instance role.
      *
-     * @return EloquentCollection<int, User>
+     * @return CursorPaginator<int, User>
      */
-    public function listColleagues(User $user): EloquentCollection
+    public function paginateParticipants(Conversation $conversation): CursorPaginator
     {
         return User::query()
-            ->where('id', '!=', $user->id)
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'team_id']);
+            ->join('conversation_participants', 'conversation_participants.user_id', '=', 'users.id')
+            ->where('conversation_participants.conversation_id', $conversation->id)
+            ->orderBy('conversation_participants.role')
+            ->orderBy('users.name')
+            ->orderBy('users.id')
+            ->cursorPaginate(self::PARTICIPANTS_PER_PAGE, ['users.id', 'users.name', 'conversation_participants.role']);
     }
 
     /**
@@ -110,7 +117,7 @@ class ChatService
                 ->first();
 
             if ($existing) {
-                return $existing->load(Conversation::DISPLAY_RELATIONS);
+                return $existing->loadForDisplay();
             }
 
             $conversation = Conversation::create([
@@ -125,7 +132,7 @@ class ChatService
                 ['user_id' => $other->id, 'role' => 'member'],
             ]);
 
-            return $conversation->load(Conversation::DISPLAY_RELATIONS);
+            return $conversation->loadForDisplay();
         });
     }
 
@@ -171,7 +178,7 @@ class ChatService
 
             $this->createSystemMessage($conversation, $creator, "{$creator->name} created {$label}.");
 
-            return $conversation->load(Conversation::DISPLAY_RELATIONS);
+            return $conversation->loadForDisplay();
         });
     }
 
@@ -209,7 +216,7 @@ class ChatService
             ->values();
 
         if ($newIds->isEmpty()) {
-            return $conversation->load(Conversation::DISPLAY_RELATIONS);
+            return $conversation->loadForDisplay();
         }
 
         $candidates = User::whereIn('id', $newIds)->orderBy('name')->get(['id', 'name']);
@@ -235,7 +242,7 @@ class ChatService
             broadcast(new MessageSent($systemMessage))->toOthers();
         }
 
-        return $conversation->load(Conversation::DISPLAY_RELATIONS);
+        return $conversation->loadForDisplay();
     }
 
     /**

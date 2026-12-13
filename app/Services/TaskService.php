@@ -25,9 +25,11 @@ class TaskService
 
     /**
      * Each column carries the first page of its (filtered) tasks as its "tasks" relation.
+     * The filtered assignee is resolved so the filter can name them without the
+     * whole member list.
      *
      * @param  array{search?: ?string, assignee_id?: ?string, tag_ids?: ?list<int>, due_date?: ?string}  $filters
-     * @return array{columns: Collection<int, Column>, teamMembers: Collection<int, User>, tags: Collection<int, Tag>}
+     * @return array{columns: Collection<int, Column>, tags: Collection<int, Tag>, filteredAssignee: ?User}
      */
     public function indexData(User $user, array $filters = []): array
     {
@@ -40,8 +42,8 @@ class TaskService
 
         return [
             'columns' => $columns,
-            'teamMembers' => User::inTeam($user->team_id)->orderBy('name')->get(['id', 'name']),
             'tags' => Tag::query()->where('team_id', $user->team_id)->orderBy('name')->get(['id', 'name', 'color']),
+            'filteredAssignee' => $this->filteredAssignee($user, $filters['assignee_id'] ?? null),
         ];
     }
 
@@ -231,6 +233,18 @@ class TaskService
         });
 
         Storage::disk('local')->delete($attachmentPaths);
+    }
+
+    /**
+     * Scoped to the user's team, so an id from another team never reveals a name.
+     */
+    private function filteredAssignee(User $user, ?string $assigneeId): ?User
+    {
+        if (! ctype_digit((string) $assigneeId)) {
+            return null;
+        }
+
+        return User::inTeam($user->team_id)->whereKey((int) $assigneeId)->first(['id', 'name']);
     }
 
     private function shiftWithinColumn(int $columnId, int $oldOrder, int $newOrder): void

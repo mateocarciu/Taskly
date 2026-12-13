@@ -1,9 +1,24 @@
+import type { CursorPagination } from '@/types';
+
+export type ChatParticipantRole = 'admin' | 'member';
+
 export interface ChatUser {
     id: number;
     name: string;
     email?: string;
     team_id?: number | null;
-    role?: 'admin' | 'member';
+    role?: ChatParticipantRole;
+}
+
+export interface ChatParticipant {
+    id: number;
+    name: string;
+    role: ChatParticipantRole;
+}
+
+export interface ChatParticipantPage {
+    data: ChatParticipant[];
+    pagination: CursorPagination<string>;
 }
 
 export interface ChatAttachment {
@@ -60,7 +75,9 @@ export interface ChatConversation {
         id: number;
         name: string;
     } | null;
-    participants: ChatUser[];
+    participant_preview: Pick<ChatUser, 'id' | 'name'>[];
+    participant_count: number;
+    role: ChatParticipantRole | null;
     latest_message?: ChatMessage | null;
     unread_count?: number;
     is_muted?: boolean;
@@ -73,9 +90,4 @@ export interface TeamChannelGroup {
         name: string;
     };
     channels: ChatConversation[];
-}
-
-export interface CursorPagination {
-    has_more: boolean;
-    next_cursor: number | null;
 }

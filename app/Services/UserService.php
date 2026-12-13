@@ -4,28 +4,68 @@ namespace App\Services;
 
 use App\Models\Conversation;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class UserService
 {
+    public const SEARCH_PER_PAGE = 50;
+
+    public const MANAGED_PER_PAGE = 10;
+
     public function __construct(private ChatService $chatService) {}
 
     /**
-     * @return list<array{id: int, name: string, email: string, role: string}>
+     * Users matched on name or email, for the pickers. A team keeps its members (owners
+     * and admins belong to every team), an outside team keeps everyone else; when
+     * joining a conversation, its participants are left out and a channel only offers
+     * members of its team.
+     *
+     * @return CursorPaginator<int, User>
      */
-    public function list(): array
+    public function search(
+        User $user,
+        ?string $search = null,
+        ?int $teamId = null,
+        ?int $outsideTeamId = null,
+        ?Conversation $joining = null,
+        bool $excludeSelf = false,
+        int $perPage = self::SEARCH_PER_PAGE,
+    ): CursorPaginator {
+        $teamId = $joining ? $joining->team_id : $teamId;
+
+        return User::query()
+            ->when($excludeSelf, fn (Builder $query) => $query->whereKeyNot($user->id))
+            ->when($search !== null && $search !== '', fn (Builder $query) => $query->whereNameOrEmailContains($search))
+            ->when($joining, fn (Builder $query, Conversation $conversation) => $query
+                ->whereNotIn('id', $conversation->participants()->select('user_id'))
+            )
+            ->when($teamId, fn (Builder $query, int $teamId) => $query->inTeam($teamId))
+            ->when($outsideTeamId, fn (Builder $query, int $outsideTeamId) => $query
+                ->whereNotIn('id', User::query()->inTeam($outsideTeamId)->select('id'))
+            )
+            ->orderBy('name')
+            ->orderBy('id')
+            ->cursorPaginate($perPage, ['id', 'name', 'email', 'team_id']);
+    }
+
+    /**
+     * Every user of the instance, for the user management page.
+     *
+     * @return LengthAwarePaginator<int, array{id: int, name: string, email: string, role: string}>
+     */
+    public function paginateForManagement(?string $search = null): LengthAwarePaginator
     {
         return User::query()
+            ->when($search !== null && $search !== '', fn (Builder $query) => $query->whereNameOrEmailContains($search))
             ->orderBy('name')
-            ->get(['id', 'name', 'email', 'role'])
-            ->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $user->role,
-            ])
-            ->all();
+            ->orderBy('id')
+            ->paginate(self::MANAGED_PER_PAGE, ['id', 'name', 'email', 'role'])
+            ->withQueryString()
+            ->through(fn (User $user): array => $user->only(['id', 'name', 'email', 'role']));
     }
 
     /**

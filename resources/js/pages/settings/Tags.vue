@@ -2,7 +2,8 @@
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue';
 import HeadingSmall from '@/components/HeadingSmall.vue';
 import InputError from '@/components/InputError.vue';
-import Pagination from '@/components/Pagination.vue';
+import PaginatedListCard from '@/components/settings/PaginatedListCard.vue';
+import TagRow from '@/components/tags/TagRow.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -15,35 +16,17 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import type {
-    AppPageProps,
-    BreadcrumbItem,
-    PaginationLink,
-    Tag,
-} from '@/types';
+import type { AppPageProps, BreadcrumbItem, Paginated, Tag } from '@/types';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Pencil, Plus, Save, Trash2 } from '@lucide/vue';
+import { Plus, Save } from '@lucide/vue';
 import { ref } from 'vue';
 import { toast } from 'vue-sonner';
 
-const props = defineProps<
+defineProps<
     AppPageProps<{
-        tags: {
-            current_page: number;
-            data: Tag[];
-            last_page: number;
-            links: PaginationLink[];
-            next_page_url: string | null;
-            prev_page_url: string | null;
-            total: number;
-        };
+        tags: Paginated<Tag>;
     }>
 >();
 
@@ -139,7 +122,9 @@ const confirmDelete = () => {
 
         <SettingsLayout>
             <div class="space-y-6">
-                <div class="flex items-center justify-between">
+                <div
+                    class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"
+                >
                     <HeadingSmall
                         title="Tags"
                         description="Manage your team's task tags and labels"
@@ -224,91 +209,21 @@ const confirmDelete = () => {
                     </Dialog>
                 </div>
 
-                <div class="flex flex-col rounded-lg border border-border">
-                    <div
-                        class="border-b border-border px-4 py-3 text-sm font-medium"
-                    >
-                        Team Tags ({{ props.tags.total }})
-                    </div>
-                    <div class="flex min-h-0 flex-col">
-                        <div class="divide-y divide-border">
-                            <div
-                                v-if="props.tags.data.length === 0"
-                                class="px-4 py-8 text-center text-sm text-muted-foreground"
-                            >
-                                No tags yet. Create one to get started!
-                            </div>
-
-                            <div
-                                v-for="tag in props.tags.data"
-                                :key="tag.id"
-                                class="flex items-center justify-between px-4 py-3"
-                            >
-                                <div class="flex items-center gap-3">
-                                    <div
-                                        class="h-3.5 w-3.5 rounded-full border border-border"
-                                        :style="{ backgroundColor: tag.color }"
-                                    />
-                                    <div>
-                                        <p class="text-sm font-medium">
-                                            {{ tag.name }}
-                                        </p>
-                                        <p
-                                            class="text-xs text-muted-foreground"
-                                        >
-                                            {{ tag.color }}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div class="flex items-center gap-2">
-                                    <Tooltip>
-                                        <TooltipTrigger as-child>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                class="h-8 w-8"
-                                                :aria-label="`Edit ${tag.name}`"
-                                                @click="openEdit(tag)"
-                                            >
-                                                <Pencil class="size-4" />
-                                            </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent>
-                                            Edit {{ tag.name }}
-                                        </TooltipContent>
-                                    </Tooltip>
-                                    <Tooltip>
-                                        <TooltipTrigger as-child>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                class="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                                :aria-label="`Delete ${tag.name}`"
-                                                @click="openDelete(tag)"
-                                            >
-                                                <Trash2 class="size-4" />
-                                            </Button>
-                                        </TooltipTrigger>
-                                        <TooltipContent>
-                                            Delete {{ tag.name }}
-                                        </TooltipContent>
-                                    </Tooltip>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div v-if="props.tags.last_page > 1" class="pt-2">
-                    <Pagination
-                        :current-page="props.tags.current_page"
-                        :last-page="props.tags.last_page"
-                        :prev-page-url="props.tags.prev_page_url"
-                        :next-page-url="props.tags.next_page_url"
-                        :links="props.tags.links"
-                    />
-                </div>
+                <PaginatedListCard
+                    title="Team tags"
+                    description="Labels your team can put on tasks."
+                    :page="tags"
+                    empty-message="No tags yet. Create one to get started!"
+                    :noun="['tag', 'tags']"
+                >
+                    <template #item="{ item }">
+                        <TagRow
+                            :tag="item"
+                            @edit="openEdit(item)"
+                            @delete="openDelete(item)"
+                        />
+                    </template>
+                </PaginatedListCard>
             </div>
         </SettingsLayout>
     </AppLayout>

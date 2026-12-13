@@ -16,7 +16,7 @@ export function useSidebarSearch(
     const searchableName = (conversation: ChatConversation): string => {
         if (conversation.type === 'direct') {
             return (
-                conversation.participants.find(
+                conversation.participant_preview.find(
                     (participant) => participant.id !== currentUserId.value,
                 )?.name ??
                 conversation.name ??
@@ -26,7 +26,7 @@ export function useSidebarSearch(
 
         return (
             conversation.name ??
-            conversation.participants
+            conversation.participant_preview
                 .map((participant) => participant.name)
                 .join(' ')
         );

@@ -35,7 +35,7 @@ class ConversationController extends Controller
     {
         $this->authorize('view', $conversation);
 
-        $conversation->load(Conversation::DISPLAY_RELATIONS);
+        $conversation->loadForDisplay();
 
         $messagePage = $this->memoize(fn (): array => $this->chatService->listMessages($conversation));
 
@@ -107,7 +107,6 @@ class ConversationController extends Controller
         return [
             'directMessages' => fn () => ConversationResource::collection($sidebar()['directMessages'])->resolve($request),
             'channelGroups' => fn () => $this->serializeChannelGroups($sidebar()['channelGroups'], $request),
-            'users' => fn () => $this->chatService->listColleagues($user),
         ];
     }
 

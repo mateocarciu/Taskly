@@ -11,13 +11,15 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Spinner } from '@/components/ui/spinner';
+import AvatarStack from '@/components/users/AvatarStack.vue';
+import { useConversationParticipants } from '@/composables/chat/conversation/useConversationParticipants';
 import { socketHeaders } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { useInitials } from '@/composables/useInitials';
 import { store as storeConversation } from '@/routes/conversations';
-import type { ChatConversation, ChatUser } from '@/types/chat';
+import type { ChatConversation, ChatParticipant } from '@/types/chat';
 import { useForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
 import { toast } from 'vue-sonner';
 
 const props = defineProps<{
@@ -25,18 +27,17 @@ const props = defineProps<{
 }>();
 
 const { getInitials } = useInitials();
-const { currentUserId, participants, memberCountLabel } = useConversationMeta(
+const { currentUserId, memberCountLabel } = useConversationMeta(
     () => props.conversation,
 );
 
-/** Admins first, then alphabetically. */
-const sortedParticipants = computed(() =>
-    [...participants.value].sort((a, b) => {
-        if (a.role !== b.role) return a.role === 'admin' ? -1 : 1;
+const { participants, hasMore, isLoading, hasLoaded, load, loadMore } =
+    useConversationParticipants(() => props.conversation.id);
 
-        return a.name.localeCompare(b.name);
-    }),
-);
+// Reloaded on every opening, so the list shows who joined or left since.
+const onOpenChange = (open: boolean) => {
+    if (open) void load();
+};
 
 const directForm = useForm({
     type: 'direct' as const,
@@ -44,7 +45,7 @@ const directForm = useForm({
 });
 
 /** Open (or create) the direct conversation with a member. */
-const openDirectMessage = (user: ChatUser) => {
+const openDirectMessage = (user: ChatParticipant) => {
     if (user.id === currentUserId.value) return;
 
     directForm.user_ids = [user.id];
@@ -58,45 +59,33 @@ const openDirectMessage = (user: ChatUser) => {
 </script>
 
 <template>
-    <DropdownMenu>
+    <DropdownMenu @update:open="onOpenChange">
         <DropdownMenuTrigger as-child>
             <Button
                 variant="ghost"
                 size="sm"
-                class="h-8 gap-2 px-2"
+                class="h-8 px-1.5"
                 :aria-label="`View members (${memberCountLabel})`"
             >
-                <div class="flex -space-x-2">
-                    <Avatar
-                        v-for="member in sortedParticipants.slice(0, 3)"
-                        :key="member.id"
-                        class="size-6 ring-2 ring-background"
-                    >
-                        <AvatarFallback
-                            class="bg-muted text-[10px] font-medium"
-                        >
-                            {{ getInitials(member.name) }}
-                        </AvatarFallback>
-                    </Avatar>
-                </div>
-                <span
-                    class="text-xs font-medium text-muted-foreground tabular-nums"
-                >
-                    {{ participants.length }}
-                </span>
+                <AvatarStack
+                    :users="conversation.participant_preview"
+                    :total="conversation.participant_count"
+                />
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-64">
             <DropdownMenuLabel class="flex items-center justify-between">
                 <span>Members</span>
-                <span class="text-xs font-normal text-muted-foreground">
-                    {{ participants.length }}
+                <span
+                    class="text-xs font-normal text-muted-foreground tabular-nums"
+                >
+                    {{ conversation.participant_count }}
                 </span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup class="max-h-72 overflow-y-auto">
                 <DropdownMenuItem
-                    v-for="member in sortedParticipants"
+                    v-for="member in participants"
                     :key="member.id"
                     class="gap-2.5"
                     :disabled="
@@ -128,6 +117,28 @@ const openDirectMessage = (user: ChatUser) => {
                         Admin
                     </Badge>
                 </DropdownMenuItem>
+
+                <div
+                    v-if="isLoading"
+                    class="flex justify-center py-3 text-muted-foreground"
+                    role="status"
+                    aria-label="Loading members"
+                >
+                    <Spinner class="size-4" />
+                </div>
+                <DropdownMenuItem
+                    v-else-if="hasMore"
+                    class="justify-center text-xs text-muted-foreground"
+                    @select.prevent="loadMore"
+                >
+                    Load more
+                </DropdownMenuItem>
+                <p
+                    v-else-if="hasLoaded && participants.length === 0"
+                    class="px-2 py-3 text-center text-xs text-muted-foreground"
+                >
+                    No members.
+                </p>
             </DropdownMenuGroup>
         </DropdownMenuContent>
     </DropdownMenu>

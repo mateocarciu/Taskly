@@ -84,17 +84,3 @@ export const buildPayload = (
             };
     }
 };
-
-/** First validation message for `user_ids` or any of its items (`user_ids.0`, …). */
-export const firstUserIdsError = (
-    errors: Partial<Record<string, unknown>>,
-): string | undefined => {
-    const entry = Object.entries(errors).find(([key]) =>
-        key.startsWith('user_ids'),
-    );
-    const value: unknown = entry?.[1];
-
-    if (Array.isArray(value)) return String(value[0] ?? '');
-
-    return typeof value === 'string' ? value : undefined;
-};

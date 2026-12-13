@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import UserPickerList from '@/components/chat/UserPickerList.vue';
+import SelectedUserChips from '@/components/users/SelectedUserChips.vue';
+import UserPickerList from '@/components/users/UserPickerList.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,29 +12,21 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { Spinner } from '@/components/ui/spinner';
 import { SIDEBAR_PROPS } from '@/composables/chat/sidebar/useSidebarConversations';
-import { useInitials } from '@/composables/useInitials';
+import { useSelectedUsers } from '@/composables/useSelectedUsers';
+import { firstErrorFor } from '@/lib/formErrors';
 import { store as storeParticipants } from '@/routes/conversations/participants';
-import type { ChatConversation, ChatUser } from '@/types/chat';
+import type { ChatConversation } from '@/types/chat';
 import { useForm } from '@inertiajs/vue3';
-import { X } from '@lucide/vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 
 const props = defineProps<{
-    users: ChatUser[];
     conversation: ChatConversation;
 }>();
 
 const open = defineModel<boolean>('open', { default: false });
-
-const { getInitials } = useInitials();
 
 const form = useForm<{ user_ids: number[] }>({
     user_ids: [],
@@ -55,31 +48,11 @@ const description = computed(() => {
     return 'Invite colleagues to join the conversation. They will see the full message history.';
 });
 
-const participantIds = computed(
-    () => new Set(props.conversation.participants.map((user) => user.id)),
-);
-
-/** Colleagues who are not in the conversation yet. Team eligibility is validated server-side. */
-const candidates = computed(() =>
-    props.users.filter((user) => !participantIds.value.has(user.id)),
-);
-
-const selectedUsers = computed(() =>
-    form.user_ids
-        .map((id) => candidates.value.find((user) => user.id === id))
-        .filter((user): user is ChatUser => user !== undefined),
-);
-
-const userIdsError = computed<string | undefined>(() => {
-    const entry = Object.entries(form.errors).find(([key]) =>
-        key.startsWith('user_ids'),
-    );
-    const value: unknown = entry?.[1];
-
-    if (Array.isArray(value)) return String(value[0] ?? '');
-
-    return typeof value === 'string' ? value : undefined;
+const selectedUsers = useSelectedUsers((ids) => {
+    form.user_ids = ids;
 });
+
+const userIdsError = computed(() => firstErrorFor(form.errors, 'user_ids'));
 
 const canSubmit = computed(
     () => !form.processing && selectedUsers.value.length > 0,
@@ -95,21 +68,9 @@ const focusSearch = async () => {
 watch(open, (isOpen) => {
     if (!isOpen) return;
 
-    form.user_ids = [];
+    selectedUsers.value = [];
     form.clearErrors();
 });
-
-// Drop selections that became participants meanwhile (e.g. added from another tab).
-watch(candidates, (available) => {
-    const availableIds = new Set(available.map((user) => user.id));
-    const kept = form.user_ids.filter((id) => availableIds.has(id));
-
-    if (kept.length !== form.user_ids.length) form.user_ids = kept;
-});
-
-const removeUser = (userId: number) => {
-    form.user_ids = form.user_ids.filter((id) => id !== userId);
-};
 
 const submit = () => {
     if (!canSubmit.value) return;
@@ -164,53 +125,16 @@ const submit = () => {
                         </span>
                     </div>
 
-                    <ul
-                        v-if="selectedUsers.length > 0"
-                        class="flex flex-wrap gap-1.5"
-                        aria-label="Selected people"
-                    >
-                        <li
-                            v-for="user in selectedUsers"
-                            :key="user.id"
-                            class="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/50 pr-1 pl-1 text-xs font-medium"
-                        >
-                            <span
-                                class="inline-flex size-5 items-center justify-center rounded-full bg-primary/10 text-[9px] font-semibold text-primary"
-                                aria-hidden="true"
-                            >
-                                {{ getInitials(user.name) }}
-                            </span>
-                            {{ user.name }}
-                            <Tooltip>
-                                <TooltipTrigger as-child>
-                                    <button
-                                        type="button"
-                                        class="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                                        :aria-label="`Remove ${user.name}`"
-                                        @click="removeUser(user.id)"
-                                    >
-                                        <X class="size-3" />
-                                    </button>
-                                </TooltipTrigger>
-                                <TooltipContent side="top"
-                                    >Remove</TooltipContent
-                                >
-                            </Tooltip>
-                        </li>
-                    </ul>
+                    <SelectedUserChips
+                        v-model="selectedUsers"
+                        label="Selected people"
+                    />
 
-                    <p
-                        v-if="candidates.length === 0"
-                        class="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground"
-                    >
-                        Everyone is already in this conversation.
-                    </p>
                     <UserPickerList
-                        v-else
-                        v-model="form.user_ids"
-                        :users="candidates"
+                        v-model="selectedUsers"
+                        :conversation-id="conversation.id"
+                        empty-message="Everyone is already in this conversation."
                         multiple
-                        search-placeholder="Search by name or email"
                     />
                     <InputError :message="userIdsError" />
                 </div>

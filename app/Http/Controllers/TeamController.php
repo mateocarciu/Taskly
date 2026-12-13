@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RedirectsPastLastPage;
+use App\Http\Requests\TeamIndexRequest;
 use App\Http\Requests\TeamMemberStoreRequest;
 use App\Http\Requests\TeamSaveRequest;
 use App\Http\Resources\TeamResource;
@@ -15,18 +17,26 @@ use Inertia\Response;
 
 class TeamController extends Controller
 {
+    use RedirectsPastLastPage;
+
     public function __construct(private TeamService $teamService) {}
 
-    public function index(Request $request): Response
+    public function index(TeamIndexRequest $request): Response|RedirectResponse
     {
         $user = $request->user();
         $team = $this->teamService->currentTeam($user);
+        $search = $request->validated('search');
+        $members = $team ? $this->teamService->paginateMembers($team, $search) : null;
+
+        if ($members && $redirect = $this->redirectPastLastPage($members, $request)) {
+            return $redirect;
+        }
 
         return Inertia::render('settings/Teams', [
             'teams' => TeamResource::collection($this->teamService->listForSettings($user)),
             'currentTeamId' => $user->team_id,
-            'members' => $team ? $this->teamService->members($team) : [],
-            'availableUsers' => $team ? $this->teamService->availableUsers($team) : [],
+            'members' => $members,
+            'filters' => ['search' => $search ?? ''],
             'canManage' => $user->isPrivileged(),
             'isOwner' => $user->isOwner(),
         ]);
@@ -92,7 +102,7 @@ class TeamController extends Controller
 
         $user = $this->teamService->addMember($team, $request->validated('user_id'));
 
-        return redirect()->route('teams.index')
+        return back(fallback: route('teams.index'))
             ->with('success', "{$user->name} added to {$team->name}.");
     }
 
@@ -102,7 +112,7 @@ class TeamController extends Controller
 
         $this->teamService->removeMember($team, $user);
 
-        return redirect()->route('teams.index');
+        return back(fallback: route('teams.index'));
     }
 
     public function promote(Team $team, User $user): RedirectResponse
@@ -111,7 +121,7 @@ class TeamController extends Controller
 
         $this->teamService->promoteToAdmin($user);
 
-        return redirect()->route('teams.index');
+        return back(fallback: route('teams.index'));
     }
 
     public function demote(Team $team, User $user): RedirectResponse
@@ -120,6 +130,6 @@ class TeamController extends Controller
 
         $this->teamService->demoteToMember($user, $team);
 
-        return redirect()->route('teams.index');
+        return back(fallback: route('teams.index'));
     }
 }

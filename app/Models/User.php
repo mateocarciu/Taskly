@@ -141,4 +141,22 @@ class User extends Authenticatable
                 ->orWhereHas('teamMemberships', fn (Builder $membership) => $membership->where('team_id', $teamId));
         });
     }
+
+    /**
+     * A literal match: `%` and `_` in the search are not wildcards. The escape
+     * character is explicit because SQLite has no default one and MySQL treats a
+     * backslash specially.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public function scopeWhereNameOrEmailContains(Builder $query, string $search): Builder
+    {
+        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+
+        return $query->where(fn (Builder $query) => $query
+            ->whereRaw("name like ? escape '!'", [$pattern])
+            ->orWhereRaw("email like ? escape '!'", [$pattern])
+        );
+    }
 }

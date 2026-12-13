@@ -138,6 +138,46 @@ describe('index', function () {
                 )
             );
     });
+
+    test('does not send the team member list', function () {
+        $this->actingAs($this->user)
+            ->get(route('tasks.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Tasks')
+                ->missing('teamMembers')
+                ->where('filteredAssignee', null)
+            );
+    });
+
+    test('names the filtered assignee', function () {
+        $assignee = User::factory()->create(['team_id' => $this->team->id, 'role' => 'member']);
+        TeamMembership::create(['team_id' => $this->team->id, 'user_id' => $assignee->id]);
+
+        $this->actingAs($this->user)
+            ->get(route('tasks.index', ['assignee_id' => $assignee->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filteredAssignee', ['id' => $assignee->id, 'name' => $assignee->name])
+            );
+    });
+
+    test('does not name a filtered assignee from another team', function () {
+        $outsider = User::factory()->create(['team_id' => $this->otherTeam->id, 'role' => 'member']);
+        TeamMembership::create(['team_id' => $this->otherTeam->id, 'user_id' => $outsider->id]);
+
+        $this->actingAs($this->user)
+            ->get(route('tasks.index', ['assignee_id' => $outsider->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('filteredAssignee', null));
+    });
+
+    test('does not resolve a filtered assignee for the unassigned filter', function () {
+        $this->actingAs($this->user)
+            ->get(route('tasks.index', ['assignee_id' => 'unassigned']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('filteredAssignee', null));
+    });
 });
 
 describe('show', function () {

@@ -2,26 +2,37 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Http\Controllers\Concerns\RedirectsPastLastPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\OwnershipTransferRequest;
+use App\Http\Requests\UserManagementIndexRequest;
 use App\Http\Requests\UserStoreRequest;
 use App\Models\User;
 use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class UserManagementController extends Controller
 {
+    use RedirectsPastLastPage;
+
     public function __construct(private UserService $userService) {}
 
-    public function index(Request $request): Response
+    public function index(UserManagementIndexRequest $request): Response|RedirectResponse
     {
         $this->authorize('viewAny', User::class);
 
+        $search = $request->validated('search');
+        $users = $this->userService->paginateForManagement($search);
+
+        if ($redirect = $this->redirectPastLastPage($users, $request)) {
+            return $redirect;
+        }
+
         return Inertia::render('settings/Users', [
-            'users' => $this->userService->list(),
+            'users' => $users,
+            'filters' => ['search' => $search ?? ''],
             'isOwner' => $request->user()->isOwner(),
         ]);
     }
@@ -42,7 +53,7 @@ class UserManagementController extends Controller
 
         $this->userService->delete($user);
 
-        return redirect()->route('settings.users.index');
+        return back(fallback: route('settings.users.index'));
     }
 
     public function transferOwnership(OwnershipTransferRequest $request): RedirectResponse
@@ -51,7 +62,7 @@ class UserManagementController extends Controller
 
         $target = $this->userService->transferOwnership($request->user(), $request->validated('user_id'));
 
-        return redirect()->route('settings.users.index')
+        return back(fallback: route('settings.users.index'))
             ->with('success', "Ownership transferred to {$target->name}.");
     }
 }

@@ -11,14 +11,12 @@ import {
 } from '@/components/ui/tooltip';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { index as chatIndex } from '@/routes/chat';
-import type { ChatConversation, ChatUser } from '@/types/chat';
+import type { ChatConversation } from '@/types/chat';
 import { Link } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 
 const props = defineProps<{
     conversation: ChatConversation;
-    /** Candidates for the add-members dialog. */
-    users: ChatUser[];
 }>();
 
 const { isChannel, isDirect, displayTitle, memberCountLabel } =
@@ -78,10 +76,7 @@ const { isChannel, isDirect, displayTitle, memberCountLabel } =
         <div class="flex shrink-0 items-center gap-1">
             <template v-if="!isDirect">
                 <ConversationMembersMenu :conversation="conversation" />
-                <ConversationActionsMenu
-                    :conversation="conversation"
-                    :users="users"
-                />
+                <ConversationActionsMenu :conversation="conversation" />
             </template>
         </div>
     </header>

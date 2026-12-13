@@ -6,7 +6,6 @@ import { useSocketReconnect } from '@/composables/chat/useChatSocket';
 import { SIDEBAR_PROPS } from '@/composables/chat/sidebar/useSidebarConversations';
 import type {
     ChatConversation,
-    ChatUser,
     TeamChannelGroup,
     ConversationMode,
 } from '@/types/chat';
@@ -16,7 +15,6 @@ import { computed, ref } from 'vue';
 const props = defineProps<{
     directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
-    users: ChatUser[];
 }>();
 
 const isModalOpen = ref(false);
@@ -48,7 +46,6 @@ useSocketReconnect(() => {
         :active-conversation-id="null"
         :direct-messages="directMessages"
         :channel-groups="channelGroups"
-        :users="users"
     >
         <ChatEmptyState
             :conversation-count="conversationCount"
@@ -58,7 +55,6 @@ useSocketReconnect(() => {
         <template #overlays>
             <NewConversationModal
                 v-model:open="isModalOpen"
-                :users="users"
                 :initial-mode="modalMode"
             />
         </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { firstErrorFor } from '@/lib/formErrors';
 import { router, useForm, usePage } from '@inertiajs/vue3';
 import { toast } from 'vue-sonner';
 import {
@@ -18,6 +19,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import InputError from '@/components/InputError.vue';
 import DateTimeField from '@/components/calendar/DateTimeField.vue';
+import EventAttendeePicker from '@/components/calendar/EventAttendeePicker.vue';
+import EventAttendeeStatusBadge from '@/components/calendar/EventAttendeeStatusBadge.vue';
 import {
     store,
     update,
@@ -26,20 +29,11 @@ import {
     respond,
 } from '@/routes/calendar/events';
 import { useInitials } from '@/composables/useInitials';
-import type { CalendarEvent, TeamMember } from '@/types';
-import {
-    Save,
-    Check,
-    Trash,
-    UserPlus,
-    Video,
-    X,
-    Clock,
-    Users,
-} from '@lucide/vue';
+import { useSelectedUsers } from '@/composables/useSelectedUsers';
+import type { CalendarEvent } from '@/types';
+import { Save, Check, Trash, UserPlus, Video, X, Users } from '@lucide/vue';
 
 const props = defineProps<{
-    teamMembers: TeamMember[];
     defaultStart?: string | null;
     defaultEnd?: string | null;
     event?: CalendarEvent | null;
@@ -52,7 +46,7 @@ const emit = defineEmits<{
     (e: 'responded', response: 'accepted' | 'declined'): void;
 }>();
 
-const currentUserId = usePage().props.auth.user.id;
+const { id: currentUserId, team_id: currentTeamId } = usePage().props.auth.user;
 
 const form = useForm({
     title: '',
@@ -61,6 +55,10 @@ const form = useForm({
     end_at: '',
     has_video: false,
     attendee_ids: [] as number[],
+});
+
+const invitees = useSelectedUsers((ids) => {
+    form.attendee_ids = ids;
 });
 
 const isEdit = computed(() => Boolean(props.event));
@@ -119,9 +117,18 @@ const fillFromEvent = () => {
     form.start_at = props.event.start_at;
     form.end_at = props.event.end_at;
     form.has_video = props.event.has_video;
-    form.attendee_ids = (props.event.attendees ?? [])
+    invitees.value = (props.event.attendees ?? [])
         .filter((p) => p.id !== currentUserId)
-        .map((p) => p.id);
+        .map(({ id, name }) => ({ id, name }));
+};
+
+const attendeeIdsError = computed(() =>
+    firstErrorFor(form.errors, 'attendee_ids'),
+);
+
+const resetForm = () => {
+    form.reset();
+    invitees.value = [];
 };
 
 const applyDefaultStart = () => {
@@ -156,7 +163,7 @@ const submit = () => {
         onSuccess: () => {
             toast.success('Event created');
             isOpen.value = false;
-            form.reset();
+            resetForm();
         },
     });
 };
@@ -216,7 +223,7 @@ watch(isOpen, () => {
     if (props.event) {
         fillFromEvent();
     } else {
-        form.reset();
+        resetForm();
         applyDefaultStart();
     }
 });
@@ -346,7 +353,6 @@ watch(
                         <div
                             class="max-h-52 space-y-1.5 overflow-y-auto rounded-xl border p-2"
                         >
-                            <!-- Organizer -->
                             <div
                                 v-if="event?.organizer"
                                 class="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-sm"
@@ -385,7 +391,6 @@ watch(
                                 </Badge>
                             </div>
 
-                            <!-- Attendees -->
                             <template v-if="event?.attendees?.length">
                                 <div
                                     v-for="attendee in event.attendees"
@@ -417,150 +422,26 @@ watch(
                                         </span>
                                     </div>
 
-                                    <Badge
-                                        v-if="
-                                            attendeeStatus(attendee.id) ===
-                                            'accepted'
-                                        "
-                                        variant="outline"
-                                        class="border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-600 dark:text-emerald-400"
-                                    >
-                                        <Check class="mr-1 size-3" /> Accepted
-                                    </Badge>
-                                    <Badge
-                                        v-else-if="
-                                            attendeeStatus(attendee.id) ===
-                                            'declined'
-                                        "
-                                        variant="outline"
-                                        class="border-destructive/30 bg-destructive/10 text-[11px] text-destructive"
-                                    >
-                                        <X class="mr-1 size-3" /> Declined
-                                    </Badge>
-                                    <Badge
-                                        v-else
-                                        variant="outline"
-                                        class="border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-600 dark:text-amber-400"
-                                    >
-                                        <Clock class="mr-1 size-3" /> Pending
-                                    </Badge>
+                                    <EventAttendeeStatusBadge
+                                        :status="attendeeStatus(attendee.id)"
+                                    />
                                 </div>
                             </template>
                         </div>
                     </div>
 
-                    <div v-else-if="teamMembers.length" class="space-y-2">
-                        <div class="flex items-center justify-between">
-                            <Label class="flex items-center gap-1.5">
-                                <Users class="size-4 text-muted-foreground" />
-                                Invite teammates
-                            </Label>
-                            <div
-                                class="flex items-center gap-2 text-xs text-muted-foreground"
-                            >
-                                <span v-if="isEdit && event?.attendees?.length">
-                                    {{ attendeeStats.accepted }} accepted ·
-                                    {{ attendeeStats.declined }} declined ·
-                                    {{ attendeeStats.pending }} pending
-                                </span>
-                                <span v-else>
-                                    {{ form.attendee_ids.length }} selected
-                                </span>
-                            </div>
-                        </div>
-                        <div
-                            class="grid max-h-48 gap-1 overflow-y-auto rounded-xl border p-2 sm:grid-cols-2"
-                        >
-                            <label
-                                v-for="member in teamMembers"
-                                :key="member.id"
-                                class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-muted"
-                                :class="[
-                                    form.attendee_ids.includes(member.id)
-                                        ? 'bg-primary/8 text-primary'
-                                        : '',
-                                ]"
-                            >
-                                <div class="flex min-w-0 items-center gap-2">
-                                    <span
-                                        class="flex size-5 shrink-0 items-center justify-center rounded border"
-                                        :class="
-                                            form.attendee_ids.includes(
-                                                member.id,
-                                            )
-                                                ? 'border-primary bg-primary text-primary-foreground'
-                                                : 'border-input'
-                                        "
-                                    >
-                                        <Check
-                                            v-if="
-                                                form.attendee_ids.includes(
-                                                    member.id,
-                                                )
-                                            "
-                                            class="size-3.5"
-                                        />
-                                    </span>
-                                    <input
-                                        v-model="form.attendee_ids"
-                                        class="sr-only"
-                                        type="checkbox"
-                                        :value="member.id"
-                                    />
-                                    <span class="truncate">{{
-                                        member.name
-                                    }}</span>
-                                </div>
-
-                                <template
-                                    v-if="
-                                        isEdit &&
-                                        form.attendee_ids.includes(member.id)
-                                    "
-                                >
-                                    <Badge
-                                        v-if="
-                                            attendeeStatus(member.id) ===
-                                            'accepted'
-                                        "
-                                        variant="outline"
-                                        class="shrink-0 border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-600 dark:text-emerald-400"
-                                    >
-                                        <Check class="mr-0.5 size-2.5" />
-                                        Accepted
-                                    </Badge>
-                                    <Badge
-                                        v-else-if="
-                                            attendeeStatus(member.id) ===
-                                            'declined'
-                                        "
-                                        variant="outline"
-                                        class="shrink-0 border-destructive/30 bg-destructive/10 text-[10px] text-destructive"
-                                    >
-                                        <X class="mr-0.5 size-2.5" /> Declined
-                                    </Badge>
-                                    <Badge
-                                        v-else-if="
-                                            attendeeStatus(member.id) ===
-                                            'needs_action'
-                                        "
-                                        variant="outline"
-                                        class="shrink-0 border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-600 dark:text-amber-400"
-                                    >
-                                        <Clock class="mr-0.5 size-2.5" />
-                                        Pending
-                                    </Badge>
-                                    <Badge
-                                        v-else
-                                        variant="secondary"
-                                        class="shrink-0 text-[10px]"
-                                    >
-                                        New
-                                    </Badge>
-                                </template>
-                            </label>
-                        </div>
-                    </div>
+                    <EventAttendeePicker
+                        v-else
+                        v-model:selected-users="invitees"
+                        :team-id="currentTeamId"
+                        :invited-attendees="isEdit ? event?.attendees : null"
+                        :stats="
+                            isEdit && event?.attendees?.length
+                                ? attendeeStats
+                                : null
+                        "
+                        :error="attendeeIdsError"
+                    />
                     <div
                         v-if="isReadOnly && event?.has_video"
                         class="flex items-center gap-3 rounded-xl border border-chart-2/40 bg-chart-2/5 p-3.5"
@@ -627,7 +508,7 @@ watch(
                         />
                     </label>
                     <DialogFooter
-                        class="flex-col gap-3 pt-4 sm:flex-row sm:justify-between"
+                        class="sticky bottom-0 z-20 -mx-6 -mb-6 flex-col gap-3 border-t bg-background/95 px-6 py-4 backdrop-blur supports-backdrop-filter:bg-background/80 sm:flex-row sm:justify-between"
                     >
                         <div class="flex flex-col gap-2 sm:flex-row">
                             <Button

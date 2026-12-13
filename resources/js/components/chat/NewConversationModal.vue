@@ -2,7 +2,6 @@
 import ChannelPanel from '@/components/chat/new-conversation/ChannelPanel.vue';
 import {
     buildPayload,
-    firstUserIdsError,
     isFormComplete,
     modeCopy,
 } from '@/components/chat/new-conversation/conversationForm';
@@ -20,19 +19,17 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { useSelectedUsers } from '@/composables/useSelectedUsers';
+import { firstErrorFor } from '@/lib/formErrors';
 import { store } from '@/routes/conversations';
-import type {
-    ChatUser,
-    ConversationMode,
-    ConversationForm,
-} from '@/types/chat';
+import type { UserSummary } from '@/types/users';
+import type { ConversationMode, ConversationForm } from '@/types/chat';
 import { useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, ref, watch } from 'vue';
 import { toast } from 'vue-sonner';
 
 const props = withDefaults(
     defineProps<{
-        users: ChatUser[];
         initialMode?: ConversationMode;
         initialTeamId?: number | null;
     }>(),
@@ -54,6 +51,18 @@ const form = useForm<ConversationForm>({
     is_private: false,
     team_id: null,
     user_ids: [],
+});
+
+const selectedUsers = useSelectedUsers((ids) => {
+    form.user_ids = ids;
+});
+
+const memberTeamId = computed(() =>
+    form.type === 'channel' ? form.team_id : null,
+);
+
+watch(memberTeamId, (teamId) => {
+    if (teamId !== null) selectedUsers.value = [];
 });
 
 const defaultTeamId = (): number | null => {
@@ -87,7 +96,7 @@ watch(open, (isOpen) => {
     form.description = '';
     form.is_private = false;
     form.team_id = defaultTeamId();
-    form.user_ids = [];
+    selectedUsers.value = [];
     form.clearErrors();
 });
 
@@ -95,7 +104,8 @@ const setMode = (mode: ConversationMode) => {
     if (form.type === mode) return;
 
     form.type = mode;
-    if (mode === 'direct') form.user_ids = form.user_ids.slice(0, 1);
+    if (mode === 'direct')
+        selectedUsers.value = selectedUsers.value.slice(0, 1);
     form.clearErrors();
     focusFirstField();
 };
@@ -104,7 +114,7 @@ const showsMemberPicker = computed(
     () => form.type === 'group' || (form.type === 'channel' && form.is_private),
 );
 
-const userIdsError = computed(() => firstUserIdsError(form.errors));
+const userIdsError = computed(() => firstErrorFor(form.errors, 'user_ids'));
 
 const canSubmit = computed(() => !form.processing && isFormComplete(form));
 
@@ -127,10 +137,10 @@ const submit = () => {
 };
 
 // Activating a person (double-click) opens the DM straight away.
-const onActivateUser = (userId: number) => {
+const onActivateUser = (user: UserSummary) => {
     if (form.type !== 'direct') return;
 
-    form.user_ids = [userId];
+    selectedUsers.value = [user];
     submit();
 };
 </script>
@@ -160,8 +170,7 @@ const onActivateUser = (userId: number) => {
                 <div ref="body" class="space-y-5">
                     <DirectMessagePanel
                         v-if="form.type === 'direct'"
-                        v-model:user-ids="form.user_ids"
-                        :users="users"
+                        v-model:selected-users="selectedUsers"
                         :error="userIdsError"
                         @activate="onActivateUser"
                     />
@@ -184,8 +193,8 @@ const onActivateUser = (userId: number) => {
 
                     <MemberPicker
                         v-if="showsMemberPicker"
-                        v-model:user-ids="form.user_ids"
-                        :users="users"
+                        v-model:selected-users="selectedUsers"
+                        :team-id="memberTeamId"
                         :error="userIdsError"
                     />
                 </div>

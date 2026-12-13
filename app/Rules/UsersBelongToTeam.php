@@ -13,7 +13,10 @@ use Illuminate\Translation\PotentiallyTranslatedString;
  */
 class UsersBelongToTeam implements ValidationRule
 {
-    public function __construct(private readonly ?int $teamId) {}
+    public function __construct(
+        private readonly ?int $teamId,
+        private readonly string $message = 'All selected members must belong to the channel team.',
+    ) {}
 
     /**
      * Run the validation rule.
@@ -38,7 +41,7 @@ class UsersBelongToTeam implements ValidationRule
         $validCount = User::inTeam($this->teamId)->whereIn('id', $ids)->count();
 
         if ($validCount !== count($ids)) {
-            $fail('All selected members must belong to the channel team.');
+            $fail($this->message);
         }
     }
 }

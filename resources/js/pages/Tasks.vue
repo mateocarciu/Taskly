@@ -7,20 +7,24 @@ import TasksPageSkeleton from '@/components/tasks/TasksPageSkeleton.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { ensureMinimumDelay } from '@/lib/utils';
 import { index } from '@/routes/tasks';
-import type { BreadcrumbItem, Column, Tag, Task, TeamMember } from '@/types';
+import type {
+    AppPageProps,
+    BreadcrumbItem,
+    Column,
+    Tag,
+    Task,
+    TaskFilterQuery,
+    TaskFilterState,
+} from '@/types';
+import type { UserLabel } from '@/types/users';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const props = defineProps<{
     columns?: Column[];
-    teamMembers: TeamMember[];
     tags: Tag[];
-    filters?: {
-        search?: string;
-        assignee_id?: number | 'unassigned' | '';
-        tag_ids?: number[];
-        due_date?: string;
-    };
+    filters?: TaskFilterQuery;
+    filteredAssignee: UserLabel | null;
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -35,7 +39,9 @@ const taskToEdit = ref<Task | null>(null);
 const localColumns = ref<Column[] | null>(null);
 const startTime = Date.now();
 
-const page = usePage();
+const page = usePage<AppPageProps>();
+// The board shows the user's current team, so people are searched in that team.
+const teamId = computed(() => page.props.auth.user.team_id);
 const taskIdFromUrl = computed(() => {
     if (typeof window === 'undefined') return null;
     const url = new URL(page.url, window.location.origin);
@@ -48,8 +54,8 @@ const openTaskDetails = (task: Task) => {
     isEditModalOpen.value = true;
 };
 
-const handleFilterChange = (newFilters: any) => {
-    const query: Record<string, any> = {};
+const handleFilterChange = (newFilters: TaskFilterState) => {
+    const query: Partial<TaskFilterState> = {};
 
     if (newFilters.search) query.search = newFilters.search;
     if (newFilters.assignee_id) query.assignee_id = newFilters.assignee_id;
@@ -144,10 +150,7 @@ watch(isEditModalOpen, (isOpen) => {
                         Manage your team's tasks
                     </p>
                 </div>
-                <TaskCreateDialog
-                    :team-members="teamMembers"
-                    :available-tags="tags"
-                />
+                <TaskCreateDialog :team-id="teamId" :available-tags="tags" />
             </div>
 
             <!-- Show skeleton only on the very first load when columns has not been resolved yet -->
@@ -156,7 +159,8 @@ watch(isEditModalOpen, (isOpen) => {
             <template v-else>
                 <TaskFilters
                     :filters="filters || {}"
-                    :team-members="teamMembers"
+                    :filtered-assignee="filteredAssignee"
+                    :team-id="teamId"
                     :tags="tags"
                     @change="handleFilterChange"
                 />
@@ -173,7 +177,7 @@ watch(isEditModalOpen, (isOpen) => {
             <TaskEditDialog
                 v-model:open="isEditModalOpen"
                 :task="taskToEdit"
-                :team-members="teamMembers"
+                :team-id="teamId"
                 :available-tags="tags"
             />
         </div>

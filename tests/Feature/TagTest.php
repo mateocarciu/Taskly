@@ -77,3 +77,26 @@ test('cannot attach tags from different team', function () {
         ])
         ->assertStatus(422);
 });
+
+test('deleting a tag goes back to the page it was done from', function () {
+    $tag = Tag::factory()->create(['team_id' => $this->team->id]);
+    $from = route('settings.tags.index', ['page' => 2]);
+
+    $this->actingAs($this->user)
+        ->from($from)
+        ->delete(route('tags.destroy', $tag))
+        ->assertRedirect($from);
+});
+
+test('a page past the last one goes to the last page', function () {
+    Tag::factory(12)->create(['team_id' => $this->team->id]);
+
+    $this->actingAs($this->user)
+        ->get(route('settings.tags.index', ['page' => 3]))
+        ->assertRedirect(route('settings.tags.index', ['page' => 2]));
+
+    Tag::query()->where('team_id', $this->team->id)->limit(3)->delete();
+
+    $this->get(route('settings.tags.index', ['page' => 2]))
+        ->assertRedirect(route('settings.tags.index'));
+});

@@ -40,11 +40,14 @@ class ConversationResource extends JsonResource
                 'id' => $this->team->id,
                 'name' => $this->team->name,
             ] : null),
-            'participants' => $this->whenLoaded('users', fn () => $this->users->map(fn (User $participantUser) => [
+            'participant_preview' => $this->whenLoaded('previewUsers', fn () => $this->previewUsers->map(fn (User $participantUser) => [
                 'id' => $participantUser->id,
                 'name' => $participantUser->name,
-                'role' => $participantUser->pivot?->role ?? 'member',
             ])->values()),
+            'participant_count' => $this->when(
+                isset($this->participants_count),
+                fn () => (int) $this->participants_count
+            ),
             'latest_message' => $this->whenLoaded('latestMessage', fn () => $this->latestMessage
                 ? MessageResource::make($this->latestMessage)->resolve($request)
                 : null),
@@ -52,6 +55,7 @@ class ConversationResource extends JsonResource
                 isset($this->unread_count),
                 fn () => (int) $this->unread_count
             ),
+            'role' => $participant?->role,
             'is_muted' => (bool) ($participant?->is_muted ?? false),
             'last_read_message_id' => $participant?->last_read_message_id ?? null,
         ];

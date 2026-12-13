@@ -1,28 +1,28 @@
 <script setup lang="ts">
-import UserPickerList from '@/components/chat/UserPickerList.vue';
+import UserPickerList from '@/components/users/UserPickerList.vue';
 import InputError from '@/components/InputError.vue';
 import { Label } from '@/components/ui/label';
-import type { ChatUser } from '@/types/chat';
+import type { UserLabel, UserSummary } from '@/types/users';
 
 defineProps<{
-    users: ChatUser[];
     error?: string;
 }>();
 
 defineEmits<{
-    activate: [userId: number];
+    activate: [user: UserSummary];
 }>();
 
-const userIds = defineModel<number[]>('userIds', { required: true });
+const selectedUsers = defineModel<UserLabel[]>('selectedUsers', {
+    required: true,
+});
 </script>
 
 <template>
     <div class="grid gap-2">
         <Label>To</Label>
         <UserPickerList
-            v-model="userIds"
-            :users="users"
-            search-placeholder="Search by name or email"
+            v-model="selectedUsers"
+            exclude-self
             @activate="$emit('activate', $event)"
         />
         <InputError :message="error" />

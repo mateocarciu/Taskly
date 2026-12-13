@@ -6,7 +6,6 @@ import type { BreadcrumbItem } from '@/types';
 import type {
     ChatConversation,
     ChatMessage,
-    ChatUser,
     TeamChannelGroup,
     ConversationActivityKind,
     ConversationActivityPayload,
@@ -20,7 +19,6 @@ const props = defineProps<{
     activeConversationId: number | null;
     directMessages: ChatConversation[];
     channelGroups: TeamChannelGroup[];
-    users: ChatUser[];
 }>();
 
 /**
@@ -89,7 +87,6 @@ defineExpose({ applyMessageActivity });
                 :active-conversation-id="activeConversationId"
                 :direct-messages="directMessages"
                 :channel-groups="channelGroups"
-                :users="users"
             />
 
             <slot />

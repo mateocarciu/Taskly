@@ -1,10 +1,12 @@
-import type { ChatConversation, ChatUser } from '@/types/chat';
+import { untitledGroupName } from '@/lib/chatText';
+import type { ChatConversation } from '@/types/chat';
 import { usePage } from '@inertiajs/vue3';
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 
 /**
  * Derived display data and permissions of a conversation for the current user:
- * title, type flags, participants and role-based capabilities.
+ * title, type flags and role-based capabilities. Only a preview of the participants
+ * is known here; the full list is loaded on demand.
  */
 export function useConversationMeta(
     conversation: MaybeRefOrGetter<ChatConversation>,
@@ -15,12 +17,14 @@ export function useConversationMeta(
         () => page.props.auth.user?.id,
     );
 
-    const participants = computed<ChatUser[]>(
-        () => toValue(conversation).participants ?? [],
+    const otherParticipants = computed(() =>
+        toValue(conversation).participant_preview.filter(
+            (user) => user.id !== currentUserId.value,
+        ),
     );
 
-    const otherParticipants = computed(() =>
-        participants.value.filter((user) => user.id !== currentUserId.value),
+    const otherCount = computed(() =>
+        Math.max(toValue(conversation).participant_count - 1, 0),
     );
 
     const isChannel = computed(() => toValue(conversation).type === 'channel');
@@ -34,9 +38,10 @@ export function useConversationMeta(
         const { name } = toValue(conversation);
         if (name) return name;
 
-        return (
-            otherParticipants.value.map((user) => user.name).join(', ') ||
-            'Group conversation'
+        return untitledGroupName(
+            otherParticipants.value.map((user) => user.name),
+            otherCount.value,
+            'Group conversation',
         );
     });
 
@@ -48,16 +53,12 @@ export function useConversationMeta(
     );
 
     const memberCountLabel = computed(() => {
-        const count = participants.value.length;
+        const count = toValue(conversation).participant_count;
 
         return `${count} ${count === 1 ? 'member' : 'members'}`;
     });
 
-    const currentRole = computed(
-        () =>
-            participants.value.find((user) => user.id === currentUserId.value)
-                ?.role,
-    );
+    const currentRole = computed(() => toValue(conversation).role);
 
     /** Mirrors MessagePolicy::delete: admins moderate groups and channels, never DMs. */
     const canAdminDelete = computed(
@@ -78,8 +79,8 @@ export function useConversationMeta(
 
     return {
         currentUserId,
-        participants,
         otherParticipants,
+        otherCount,
         isChannel,
         isDirect,
         conversationTitle,

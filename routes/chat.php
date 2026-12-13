@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\ConversationParticipantController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\ConversationController;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +13,9 @@ Route::middleware(['auth', 'verified', 'hasTeam'])->group(function () {
         Route::post('conversations/{conversation}/participants', 'addParticipants')->name('conversations.participants.store');
         Route::delete('conversations/{conversation}/leave', 'leave')->name('conversations.leave');
     });
+
+    Route::get('conversations/{conversation}/participants', [ConversationParticipantController::class, 'index'])
+        ->name('conversations.participants.index');
 
     Route::prefix('conversations/{conversation}')
         ->scopeBindings()

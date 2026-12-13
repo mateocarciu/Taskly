@@ -17,17 +17,14 @@ import {
 import { socketHeaders } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { leave } from '@/routes/conversations';
-import type { ChatConversation, ChatUser } from '@/types/chat';
+import type { ChatConversation } from '@/types/chat';
 import { useForm } from '@inertiajs/vue3';
 import { LogOut, MoreVertical, UserPlus } from '@lucide/vue';
 import { ref } from 'vue';
 import { toast } from 'vue-sonner';
 
 const props = defineProps<{
-    /** A group or channel (direct conversations have no actions). */
     conversation: ChatConversation;
-    /** Candidates for the add-members dialog. */
-    users: ChatUser[];
 }>();
 
 const { displayTitle, canAddMembers } = useConversationMeta(
@@ -107,7 +104,6 @@ const leaveConversation = () => {
     <AddParticipantsDialog
         v-if="canAddMembers"
         v-model:open="isAddMembersOpen"
-        :users="users"
         :conversation="conversation"
     />
 </template>

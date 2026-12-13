@@ -15,6 +15,7 @@ const {
     conversationTitle,
     displayTitle,
     otherParticipants,
+    otherCount,
 } = useConversationMeta(() => props.conversation);
 
 const createdOnLabel = computed(() =>
@@ -23,6 +24,11 @@ const createdOnLabel = computed(() =>
 
 const groupMembersSentence = computed(() => {
     const names = otherParticipants.value.map((user) => user.name);
+    const rest = otherCount.value - names.length;
+
+    if (rest > 0) {
+        return `${names.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`;
+    }
     if (names.length <= 1) return names[0] ?? 'yourself';
 
     return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

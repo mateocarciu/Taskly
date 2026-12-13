@@ -31,6 +31,11 @@ export type AppPageProps<
     };
 };
 
+export interface CursorPagination<TCursor = number> {
+    has_more: boolean;
+    next_cursor: TCursor | null;
+}
+
 export interface PaginationMeta {
     current_page: number;
     last_page: number;
@@ -103,6 +108,22 @@ export interface Column {
     order: number;
     tasks: Task[];
     pagination?: PaginationMeta;
+}
+
+export type AssigneeFilterValue = number | 'unassigned' | '';
+
+export interface TaskFilterQuery {
+    search?: string | null;
+    assignee_id?: string | null;
+    tag_ids?: Array<number | string> | null;
+    due_date?: string | null;
+}
+
+export interface TaskFilterState {
+    search: string;
+    assignee_id: AssigneeFilterValue;
+    tag_ids: number[];
+    due_date: string;
 }
 
 export interface TaskForm {
@@ -190,6 +211,20 @@ export interface PaginationLink {
     label: string;
     page: number | null;
     active: boolean;
+}
+
+export type PageWindowItem = number | 'gap-start' | 'gap-end';
+
+export interface Paginated<T> {
+    current_page: number;
+    data: T[];
+    from: number | null;
+    to: number | null;
+    last_page: number;
+    links: PaginationLink[];
+    next_page_url: string | null;
+    prev_page_url: string | null;
+    total: number;
 }
 
 export interface PaginatedTasks {

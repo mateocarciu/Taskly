@@ -11,12 +11,16 @@ use App\Models\Task;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class TeamService
 {
+    public const MEMBERS_PER_PAGE = 10;
+
     /**
      * @var list<array{name: string, type: string}>
      */
@@ -84,7 +88,7 @@ class TeamService
             return null;
         }
 
-        return $user->team()->with('memberships.user')->first();
+        return $user->team()->first();
     }
 
     /**
@@ -153,44 +157,20 @@ class TeamService
     }
 
     /**
-     * Privileged users implicitly belong to every team, so they are always
-     * listed even when they have no explicit membership.
+     * Owners and admins belong to every team, so they are listed with its members.
      *
-     * @return list<array{id: int, name: string, email: string, role: string}>
+     * @return LengthAwarePaginator<int, array{id: int, name: string, email: string, role: string}>
      */
-    public function members(Team $team): array
+    public function paginateMembers(Team $team, ?string $search = null): LengthAwarePaginator
     {
-        $fromMemberships = $team->memberships->map(
-            fn (TeamMembership $membership): array => $this->memberRow($membership->user),
-        );
-
-        $privileged = User::query()
-            ->whereIn('role', ['owner', 'admin'])
-            ->whereNotIn('id', $fromMemberships->pluck('id'))
-            ->orderBy('name')
-            ->get(['id', 'name', 'email', 'role'])
-            ->map(fn (User $user): array => $this->memberRow($user));
-
-        return $fromMemberships->concat($privileged)->sortBy('name')->values()->all();
-    }
-
-    /**
-     * @return list<array{id: int, name: string, email: string}>
-     */
-    public function availableUsers(Team $team): array
-    {
-        $memberIds = array_column($this->members($team), 'id');
-
         return User::query()
-            ->whereNotIn('id', $memberIds)
+            ->inTeam($team->id)
+            ->when($search !== null && $search !== '', fn (Builder $query) => $query->whereNameOrEmailContains($search))
             ->orderBy('name')
-            ->get(['id', 'name', 'email'])
-            ->map(fn (User $user): array => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-            ])
-            ->all();
+            ->orderBy('id')
+            ->paginate(self::MEMBERS_PER_PAGE, ['id', 'name', 'email', 'role'])
+            ->withQueryString()
+            ->through(fn (User $user): array => $this->memberRow($user));
     }
 
     private function createDefaultColumns(Team $team): void

@@ -17,3 +17,4 @@ require __DIR__.'/tasks.php';
 require __DIR__.'/calendar.php';
 require __DIR__.'/notifications.php';
 require __DIR__.'/chat.php';
+require __DIR__.'/users.php';

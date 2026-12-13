@@ -36,7 +36,7 @@ test('can render calendar page with deferred events', function () {
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Calendar/Index')
-            ->has('teamMembers')
+            ->missing('teamMembers')
             ->loadDeferredProps(fn (Assert $reload) => $reload
                 ->has('events', 1)
                 ->where('events.0.id', $event->id)
@@ -79,6 +79,45 @@ test('can create an event and dispatch invitation to attendees', function () {
     Notification::assertSentTo($this->otherMember, EventInvitation::class);
 });
 
+test('cannot invite people outside the organizer team', function () {
+    $outsider = User::factory()->create(['team_id' => Team::factory()->create()->id]);
+    TeamMembership::create(['team_id' => $outsider->team_id, 'user_id' => $outsider->id]);
+
+    $this->actingAs($this->user)
+        ->post(route('calendar.events.store'), [
+            'title' => 'Team sync',
+            'start_at' => now()->addDays(2)->startOfHour()->toIso8601String(),
+            'end_at' => now()->addDays(2)->startOfHour()->addHour()->toIso8601String(),
+            'attendee_ids' => [$this->otherMember->id, $outsider->id],
+        ])
+        ->assertSessionHasErrors(['attendee_ids' => 'All attendees must belong to the team.']);
+
+    $this->assertDatabaseMissing('events', ['title' => 'Team sync']);
+});
+
+test('can invite anyone the user picker offers for the team, admins of other teams included', function () {
+    $admin = User::factory()->admin()->create(['team_id' => Team::factory()->create()->id]);
+
+    $offeredIds = collect($this->actingAs($this->user)
+        ->getJson(route('users.index', ['team_id' => $this->team->id, 'exclude_self' => 1]))
+        ->assertOk()
+        ->json('data'))->pluck('id');
+
+    expect($offeredIds)->toContain($this->otherMember->id, $admin->id);
+
+    $this->post(route('calendar.events.store'), [
+        'title' => 'Planning',
+        'start_at' => now()->addDays(2)->startOfHour()->toIso8601String(),
+        'end_at' => now()->addDays(2)->startOfHour()->addHour()->toIso8601String(),
+        'attendee_ids' => $offeredIds->all(),
+    ])->assertSessionHasNoErrors();
+
+    $event = Event::query()->where('title', 'Planning')->firstOrFail();
+
+    expect($event->attendees()->pluck('users.id')->sort()->values()->all())
+        ->toBe($offeredIds->sort()->values()->all());
+});
+
 test('organizer can update an event', function () {
     $event = Event::factory()->create([
         'calendar_id' => $this->calendar->id,
@@ -98,6 +137,33 @@ test('organizer can update an event', function () {
         'id' => $event->id,
         'title' => 'Updated Title',
     ]);
+});
+
+test('updating an event keeps attendees to the calendar team, admins of other teams included', function () {
+    $event = Event::factory()->create([
+        'calendar_id' => $this->calendar->id,
+        'organizer_id' => $this->user->id,
+    ]);
+    $admin = User::factory()->admin()->create(['team_id' => Team::factory()->create()->id]);
+    $outsider = User::factory()->create(['team_id' => Team::factory()->create()->id]);
+    TeamMembership::create(['team_id' => $outsider->team_id, 'user_id' => $outsider->id]);
+
+    $payload = fn (array $attendeeIds) => [
+        'title' => 'Sync',
+        'start_at' => now()->addDays(3)->toIso8601String(),
+        'end_at' => now()->addDays(3)->addHour()->toIso8601String(),
+        'attendee_ids' => $attendeeIds,
+    ];
+
+    $this->actingAs($this->user)
+        ->put(route('calendar.events.update', $event), $payload([$this->otherMember->id, $outsider->id]))
+        ->assertSessionHasErrors(['attendee_ids' => 'All attendees must belong to the team.']);
+
+    $this->put(route('calendar.events.update', $event), $payload([$this->otherMember->id, $admin->id]))
+        ->assertSessionHasNoErrors();
+
+    expect($event->attendees()->pluck('users.id')->sort()->values()->all())
+        ->toBe(collect([$this->otherMember->id, $admin->id])->sort()->values()->all());
 });
 
 test('non-organizer cannot update an event', function () {

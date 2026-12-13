@@ -22,7 +22,7 @@ class CalendarService
     /**
      * Without an explicit range, the calendar shows the current month padded by two weeks on each side.
      *
-     * @return array{events: EloquentCollection<int, Event>, teamMembers: EloquentCollection<int, User>}
+     * @return array{events: EloquentCollection<int, Event>}
      */
     public function indexData(User $user, ?string $start = null, ?string $end = null): array
     {
@@ -32,7 +32,6 @@ class CalendarService
                 $start ?: now()->startOfMonth()->subDays(14)->toIso8601String(),
                 $end ?: now()->endOfMonth()->addDays(14)->toIso8601String(),
             ),
-            'teamMembers' => $this->teamColleagues($user),
         ];
     }
 
@@ -55,7 +54,8 @@ class CalendarService
     }
 
     /**
-     * Attendees outside the organizer's team are silently dropped. Queues the invitation notifications.
+     * Queues the invitation notifications. Validation already keeps attendees to the
+     * organizer's team; the team filter below is a safety net for other callers.
      *
      * @param  array{title: string, description?: string|null, start_at: string, end_at: string, timezone?: string, has_video?: bool, attendee_ids?: list<int>}  $data
      */
@@ -189,17 +189,6 @@ class CalendarService
             ->with(['attendees' => fn ($query) => $query->where(self::ATTENDEE_TABLE.'.user_id', $user->id)])
             ->orderBy('start_at')
             ->get();
-    }
-
-    /**
-     * @return EloquentCollection<int, User>
-     */
-    private function teamColleagues(User $user): EloquentCollection
-    {
-        return User::inTeam($user->team_id)
-            ->where('id', '!=', $user->id)
-            ->orderBy('name')
-            ->get(['id', 'name', 'email']);
     }
 
     private function generateJitsiToken(User $user, string $roomName, bool $isModerator): ?string
