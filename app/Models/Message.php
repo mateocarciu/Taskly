@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Observers\MessageObserver;
 use Closure;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
+#[ObservedBy([MessageObserver::class])]
 class Message extends Model
 {
     use SoftDeletes;

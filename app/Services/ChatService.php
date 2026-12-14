@@ -12,8 +12,10 @@ use App\Models\Conversation;
 use App\Models\ConversationParticipant;
 use App\Models\Message;
 use App\Models\User;
+use App\Support\LikePattern;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Collection;
@@ -28,15 +30,58 @@ class ChatService
 
     public const PARTICIPANTS_PER_PAGE = 50;
 
+    public const CONVERSATIONS_PER_PAGE = 30;
+
     /**
-     * Conversations of the user split for the sidebar, each with its unread count.
-     * Direct messages hold the groups too, most recent first.
+     * Direct messages and groups, most recent activity first. The search matches a
+     * group's name or any other participant's name.
      *
-     * @return array{directMessages: EloquentCollection<int, Conversation>, channelGroups: Collection<int, array{team: array{id: int, name: string}, channels: EloquentCollection<int, Conversation>}>}
+     * @return CursorPaginator<int, Conversation>
      */
-    public function listForUser(User $user): array
+    public function paginateDirectMessages(User $user, ?string $search): CursorPaginator
     {
-        $conversations = $user->conversations()
+        return $this->sidebarQuery($user)
+            ->whereIn('conversations.type', ['direct', 'group'])
+            ->when($search, fn (Builder $query, string $search) => $query->where(fn (Builder $query) => $query
+                ->whereRaw("conversations.name like ? escape '!'", [LikePattern::contains($search)])
+                ->orWhereHas('users', fn (Builder $query) => $query
+                    ->whereKeyNot($user->id)
+                    ->whereRaw("users.name like ? escape '!'", [LikePattern::contains($search)]))))
+            ->orderByDesc('conversations.last_activity_at')
+            ->orderByDesc('conversations.id')
+            ->cursorPaginate(self::CONVERSATIONS_PER_PAGE);
+    }
+
+    /**
+     * Every channel of the user, grouped by team. Channels are few next to direct
+     * messages, so they are not paginated.
+     *
+     * @return Collection<int, array{team: array{id: int, name: string}, channels: EloquentCollection<int, Conversation>}>
+     */
+    public function channelGroupsForUser(User $user): Collection
+    {
+        return $this->groupChannelsByTeam(
+            $this->sidebarQuery($user)->where('conversations.type', 'channel')->get()
+        );
+    }
+
+    /**
+     * One conversation as a sidebar row, for a conversation the client has not loaded.
+     */
+    public function findForSidebar(User $user, Conversation $conversation): Conversation
+    {
+        return $this->sidebarQuery($user)->whereKey($conversation->id)->firstOrFail();
+    }
+
+    /**
+     * The user's conversations with what a sidebar row shows: participant preview,
+     * latest message and unread count.
+     *
+     * @return BelongsToMany<Conversation, User>
+     */
+    private function sidebarQuery(User $user): BelongsToMany
+    {
+        return $user->conversations()
             ->with([
                 ...Conversation::displayRelations(),
                 'latestMessage.user:id,name',
@@ -53,13 +98,7 @@ class ChatService
                         '>',
                         DB::raw('COALESCE(conversation_participants.last_read_message_id, 0)')
                     ),
-            ])
-            ->get();
-
-        return [
-            'directMessages' => $this->sortByRecentActivity($conversations->whereIn('type', ['direct', 'group'])),
-            'channelGroups' => $this->groupChannelsByTeam($conversations->where('type', 'channel')),
-        ];
+            ]);
     }
 
     /**
@@ -144,7 +183,7 @@ class ChatService
      */
     public function createConversation(array $data, User $creator): Conversation
     {
-        return DB::transaction(function () use ($data, $creator): Conversation {
+        [$conversation, $systemMessage] = DB::transaction(function () use ($data, $creator): array {
             $type = $data['type'];
             $isPrivate = (bool) ($data['is_private'] ?? ($type === 'group'));
 
@@ -176,10 +215,13 @@ class ChatService
 
             $label = $type === 'channel' ? "#{$conversation->name}" : $conversation->name;
 
-            $this->createSystemMessage($conversation, $creator, "{$creator->name} created {$label}.");
-
-            return $conversation->loadForDisplay();
+            return [$conversation, $this->createSystemMessage($conversation, $creator, "{$creator->name} created {$label}.")];
         });
+
+        // The members' sidebars only learn about the conversation through this event.
+        $this->broadcastConversationUpdated($conversation->id, $systemMessage, 'created');
+
+        return $conversation->loadForDisplay();
     }
 
     /**
@@ -240,6 +282,8 @@ class ChatService
 
         if ($systemMessage) {
             broadcast(new MessageSent($systemMessage))->toOthers();
+            // Also reaches the new members, whose sidebars do not list it yet.
+            $this->broadcastConversationUpdated($conversation->id, $systemMessage, 'created');
         }
 
         return $conversation->loadForDisplay();
@@ -260,6 +304,7 @@ class ChatService
         });
 
         broadcast(new MessageSent($systemMessage))->toOthers();
+        $this->broadcastConversationUpdated($conversation->id, $systemMessage, 'created');
     }
 
     /**
@@ -291,26 +336,6 @@ class ChatService
             'body' => $body,
             'type' => 'system',
         ]);
-    }
-
-    /**
-     * Most recently active first: by latest message time, falling back to the
-     * conversation creation time when it has no message yet.
-     *
-     * @param  EloquentCollection<int, Conversation>  $conversations
-     * @return EloquentCollection<int, Conversation>
-     */
-    private function sortByRecentActivity(EloquentCollection $conversations): EloquentCollection
-    {
-        $activityKey = fn (Conversation $conversation): array => [
-            ($conversation->latestMessage?->created_at ?? $conversation->created_at)?->getTimestamp() ?? 0,
-            $conversation->latestMessage?->id ?? 0,
-            $conversation->id,
-        ];
-
-        return $conversations
-            ->sort(fn (Conversation $a, Conversation $b) => $activityKey($b) <=> $activityKey($a))
-            ->values();
     }
 
     /**

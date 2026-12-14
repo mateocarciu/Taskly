@@ -1,81 +1,52 @@
+import { useSidebarStore } from '@/composables/chat/sidebar/useSidebarStore';
 import { useUserChatSocket } from '@/composables/chat/useChatSocket';
 import type {
     ChatConversation,
     ConversationActivityPayload,
-    SidebarConversationSource,
-    TeamChannelGroup,
 } from '@/types/chat';
-import { router } from '@inertiajs/vue3';
-import { ref, watch, type Ref } from 'vue';
-
-/** Inertia props holding the sidebar lists, for partial reloads. */
-export const SIDEBAR_PROPS = ['directMessages', 'channelGroups'];
-
-const cloneConversation = (
-    conversation: ChatConversation,
-): ChatConversation => ({
-    ...conversation,
-});
-
-const moveToTop = (list: ChatConversation[], conversationId: number) => {
-    const index = list.findIndex((c) => c.id === conversationId);
-    if (index > 0) {
-        const [conversation] = list.splice(index, 1);
-        list.unshift(conversation);
-    }
-};
+import { watch, type Ref } from 'vue';
 
 /**
- * Local, mutable copies of the sidebar lists: re-synced whenever the page props
- * change and patched in place by realtime conversation activity.
+ * The sidebar lists (from the shared store), patched in place by realtime
+ * conversation activity.
  */
 export function useSidebarConversations(
-    source: SidebarConversationSource,
+    activeConversationId: () => number | null,
     currentUserId: Ref<number | undefined>,
 ) {
-    const directMessages = ref<ChatConversation[]>([]);
-    const channelGroups = ref<TeamChannelGroup[]>([]);
-
-    const findConversation = (
-        conversationId: number,
-    ): ChatConversation | undefined =>
-        directMessages.value.find((c) => c.id === conversationId) ??
-        channelGroups.value
-            .flatMap((group) => group.channels)
-            .find((c) => c.id === conversationId);
+    const store = useSidebarStore();
+    const { directMessages, channelGroups, isLoaded, findConversation } = store;
 
     const markLocallyRead = (conversationId: number) => {
         const conversation = findConversation(conversationId);
         if (conversation) conversation.unread_count = 0;
     };
 
-    // The open conversation is being read, so it never shows as unread.
-    const resetActiveUnread = () => {
-        if (source.activeConversationId !== null) {
-            markLocallyRead(source.activeConversationId);
-        }
-    };
+    // The open conversation is being read, so it never shows as unread, even after
+    // the lists are reloaded.
+    watch([directMessages, channelGroups], () => {
+        const activeId = activeConversationId();
+        if (activeId !== null) markLocallyRead(activeId);
+    });
 
+    // A conversation opened before its page was loaded (or just created) is fetched
+    // on its own.
     watch(
-        () => [source.directMessages, source.channelGroups] as const,
-        ([nextDirectMessages, nextChannelGroups]) => {
-            directMessages.value = nextDirectMessages.map(cloneConversation);
-            channelGroups.value = nextChannelGroups.map((group) => ({
-                team: { ...group.team },
-                channels: group.channels.map(cloneConversation),
-            }));
-            resetActiveUnread();
+        [activeConversationId, isLoaded],
+        async ([activeId, loaded]) => {
+            if (activeId === null || !loaded) return;
+
+            await store.ensureConversation(activeId);
+            markLocallyRead(activeId);
         },
         { immediate: true },
     );
-
-    watch(() => source.activeConversationId, resetActiveUnread);
 
     // The open conversation never contributes to a badge.
     const unreadTotal = (conversations: ChatConversation[]): number =>
         conversations.reduce(
             (total, conversation) =>
-                conversation.id === source.activeConversationId
+                conversation.id === activeConversationId()
                     ? total
                     : total + (conversation.unread_count ?? 0),
             0,
@@ -104,13 +75,14 @@ export function useSidebarConversations(
             return;
         }
 
+        // Not loaded yet: fetched with its server-side unread count.
         if (!conversation) {
-            router.reload({ only: SIDEBAR_PROPS });
+            void store.ensureConversation(payload.conversation_id);
 
             return;
         }
 
-        const isActive = conversation.id === source.activeConversationId;
+        const isActive = conversation.id === activeConversationId();
         const isOwnMessage = payload.sender_id === currentUserId.value;
         const previous = conversation.latest_message;
 
@@ -125,16 +97,21 @@ export function useSidebarConversations(
         }
 
         conversation.latest_message = payload.latest_message;
+        conversation.last_activity_at = payload.latest_message.created_at;
+
+        // System messages announce member changes: the server never counts them as
+        // unread, and the row's member preview and count must be re-read.
+        const isSystem = payload.latest_message.type === 'system';
 
         if (isActive) {
             conversation.unread_count = 0;
-        } else if (!isOwnMessage) {
+        } else if (!isOwnMessage && !isSystem) {
             conversation.unread_count = (conversation.unread_count ?? 0) + 1;
         }
 
-        if (conversation.type !== 'channel') {
-            moveToTop(directMessages.value, conversation.id);
-        }
+        store.repositionDirect(conversation.id);
+
+        if (isSystem) void store.refreshConversation(conversation.id);
     };
 
     useUserChatSocket(currentUserId, applyActivity);

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import ChatSidebar from '@/components/chat/ChatSidebar.vue';
+import ConversationSkeleton from '@/components/chat/ConversationSkeleton.vue';
+import { useConversationVisit } from '@/composables/chat/conversation/useConversationVisit';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { index as chatIndex, show as chatShow } from '@/routes/chat';
 import type { BreadcrumbItem } from '@/types';
 import type {
-    ChatConversation,
     ChatMessage,
-    TeamChannelGroup,
     ConversationActivityKind,
     ConversationActivityPayload,
 } from '@/types/chat';
@@ -17,8 +17,6 @@ const props = defineProps<{
     /** Page title; also the last breadcrumb when a conversation is open. */
     title: string;
     activeConversationId: number | null;
-    directMessages: ChatConversation[];
-    channelGroups: TeamChannelGroup[];
 }>();
 
 /**
@@ -41,12 +39,18 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => {
     return items;
 });
 
+const { pendingConversationId, isSlow } = useConversationVisit();
+
+const shownConversationId = computed(
+    () => pendingConversationId.value ?? props.activeConversationId,
+);
+
 /**
  * List/detail on mobile: the list takes the full width when no conversation is
  * open, and is hidden below md while one is.
  */
 const sidebarClass = computed(() =>
-    props.activeConversationId === null
+    shownConversationId.value === null
         ? 'flex w-full md:w-72'
         : 'hidden md:flex',
 );
@@ -84,12 +88,13 @@ defineExpose({ applyMessageActivity });
             <ChatSidebar
                 ref="sidebar"
                 :class="sidebarClass"
-                :active-conversation-id="activeConversationId"
-                :direct-messages="directMessages"
-                :channel-groups="channelGroups"
+                :active-conversation-id="shownConversationId"
             />
 
-            <slot />
+            <ConversationSkeleton v-if="isSlow" />
+            <div v-show="!isSlow" class="flex min-w-0 flex-1">
+                <slot />
+            </div>
         </div>
 
         <slot name="overlays" />

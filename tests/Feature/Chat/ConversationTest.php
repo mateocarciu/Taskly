@@ -1,5 +1,7 @@
 <?php
 
+use App\Events\ConversationUpdated;
+use App\Events\MessageSent;
 use App\Models\Attachment;
 use App\Models\Conversation;
 use App\Models\ConversationParticipant;
@@ -13,6 +15,7 @@ use App\Services\TeamService;
 use App\Services\UserService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -42,36 +45,150 @@ test('non participants are forbidden', function (string $method, string $route, 
     'leave' => ['delete', 'conversations.leave', []],
     'mark as read' => ['postJson', 'conversations.read', []],
     'list members' => ['getJson', 'conversations.participants.index', []],
+    'sidebar row' => ['getJson', 'conversations.show', []],
 ]);
 
 describe('index', function () {
-    test('renders the sidebar conversations of the user only, with groups among direct messages and channels by team', function () {
-        $direct = $this->chat->findOrCreateDirect($this->user, $this->colleague);
-        conversationChannel($this->team, 'Random', $this->user);
-        conversationMessage($direct, $this->colleague, 'Latest');
-
+    test('renders without the sidebar lists, which load from their own endpoints', function () {
         $this->actingAs($this->user)
             ->get(route('chat.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Chat/Index')
-                ->has('directMessages', 2)
-                ->where('directMessages.0.id', $direct->id)
-                ->where('directMessages.1.id', $this->group->id)
-                ->where('directMessages.1.name', 'Launch squad')
-                ->has('channelGroups', 1)
-                ->where('channelGroups.0.team.id', $this->team->id)
-                ->has('channelGroups.0.channels', 1)
-                ->where('channelGroups.0.channels.0.name', 'random')
-                ->missing('users')
+                ->missing('directMessages')
+                ->missing('channelGroups')
             );
+    });
+});
+
+describe('sidebar', function () {
+    test('lists the direct messages and groups of the user only, and the channels by team', function () {
+        $direct = $this->chat->findOrCreateDirect($this->user, $this->colleague);
+        conversationChannel($this->team, 'Random', $this->user);
+        conversationMessage($direct, $this->colleague, 'Latest');
+
+        $this->actingAs($this->user)
+            ->getJson(route('conversations.direct'))
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $direct->id)
+            ->assertJsonPath('data.1.id', $this->group->id)
+            ->assertJsonPath('data.1.name', 'Launch squad')
+            ->assertJsonPath('pagination.has_more', false);
+
+        $this->getJson(route('conversations.channels'))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.team.id', $this->team->id)
+            ->assertJsonCount(1, '0.channels')
+            ->assertJsonPath('0.channels.0.name', 'random');
 
         $this->actingAs($this->outsider)
-            ->get(route('chat.index'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Chat/Index')
-                ->has('directMessages', 0)
-            );
+            ->getJson(route('conversations.direct'))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    });
+
+    test('pages through the direct messages by latest activity without repeating any', function () {
+        $expected = User::factory()
+            ->count(ChatService::CONVERSATIONS_PER_PAGE + 4)
+            ->create()
+            ->map(function (User $other, int $index): int {
+                $this->travelTo(now()->subHours($index + 1));
+                $conversation = $this->chat->findOrCreateDirect($this->user, $other);
+                $this->travelBack();
+
+                return $conversation->id;
+            })
+            ->prepend($this->group->id)
+            ->all();
+
+        $first = $this->actingAs($this->user)
+            ->getJson(route('conversations.direct'))
+            ->assertOk()
+            ->assertJsonCount(ChatService::CONVERSATIONS_PER_PAGE, 'data')
+            ->assertJsonPath('pagination.has_more', true)
+            ->json();
+
+        $second = $this->getJson(route('conversations.direct', ['cursor' => $first['pagination']['next_cursor']]))
+            ->assertOk()
+            ->assertJsonPath('pagination.has_more', false)
+            ->json();
+
+        expect(collect([...$first['data'], ...$second['data']])->pluck('id')->all())->toBe($expected);
+    });
+
+    test('searches group names and the other participants, literally', function () {
+        $this->user->update(['name' => 'Zebulon Owner']);
+        $ada = User::factory()->create(['name' => 'Ada Lovelace']);
+        $grace = User::factory()->create(['name' => 'Grace 100% Hopper']);
+        $withAda = $this->chat->findOrCreateDirect($this->user, $ada);
+        $withGrace = $this->chat->findOrCreateDirect($this->user, $grace);
+
+        $search = fn (string $term): array => collect($this->actingAs($this->user)
+            ->getJson(route('conversations.direct', ['search' => $term]))
+            ->assertOk()
+            ->json('data'))->pluck('id')->all();
+
+        expect($search('lovelace'))->toBe([$withAda->id])
+            ->and($search('squad'))->toBe([$this->group->id])
+            ->and($search('100%'))->toBe([$withGrace->id])
+            ->and($search('%'))->toBe([$withGrace->id])
+            ->and($search('Zebulon'))->toBe([]);
+
+        $this->getJson(route('conversations.direct', ['search' => str_repeat('a', 256)]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('search');
+    });
+
+    test('returns one conversation as a sidebar row', function () {
+        conversationMessage($this->group, $this->user, 'Ping');
+
+        $this->actingAs($this->colleague)
+            ->getJson(route('conversations.show', $this->group))
+            ->assertOk()
+            ->assertJsonPath('id', $this->group->id)
+            ->assertJsonPath('unread_count', 1)
+            ->assertJsonPath('latest_message.body', 'Ping')
+            ->assertJsonPath('participant_count', 2);
+    });
+
+    test('member changes reach the sidebars of every member, new ones included', function () {
+        Event::fake([MessageSent::class, ConversationUpdated::class]);
+        $newcomer = conversationTeamMember($this->team);
+
+        $created = $this->chat->createConversation([
+            'type' => 'group',
+            'name' => 'Fresh',
+            'user_ids' => [$this->colleague->id],
+        ], $this->user);
+        $this->chat->addParticipants($created, [$newcomer->id], $this->user);
+        $this->chat->leaveConversation($created, $this->colleague);
+
+        $recipients = Event::dispatched(ConversationUpdated::class)
+            ->map(fn (array $arguments) => $arguments[0])
+            ->filter(fn (ConversationUpdated $event) => $event->conversationId === $created->id)
+            ->map(fn (ConversationUpdated $event) => collect($event->recipientIds)->sort()->values()->all())
+            ->values()
+            ->all();
+
+        expect($recipients)->toBe([
+            collect([$this->user->id, $this->colleague->id])->sort()->values()->all(),
+            collect([$this->user->id, $this->colleague->id, $newcomer->id])->sort()->values()->all(),
+            collect([$this->user->id, $newcomer->id])->sort()->values()->all(),
+        ]);
+    });
+
+    test('a new message moves the conversation activity forward, never back', function () {
+        $this->travelTo(now()->addHour());
+        $latest = conversationMessage($this->group, $this->colleague, 'Later');
+        $this->travelBack();
+
+        $this->travelTo(now()->subDay());
+        conversationMessage($this->group, $this->colleague, 'Backdated');
+        $this->travelBack();
+
+        expect($this->group->fresh()->last_activity_at->equalTo($latest->created_at))->toBeTrue();
     });
 });
 
@@ -83,13 +200,14 @@ describe('participant preview', function () {
             'user_ids' => $members->pluck('id')->all(),
         ], $this->colleague);
 
-        $this->actingAs($this->user)
-            ->get(route('chat.index'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('directMessages', fn ($conversations) => collect($conversations)->contains(fn (array $conversation) => $conversation['id'] === $this->group->id
-                    && $conversation['participant_count'] === 2
-                    && $conversation['role'] === 'admin'
-                    && ! array_key_exists('participants', $conversation))));
+        $conversations = collect($this->actingAs($this->user)
+            ->getJson(route('conversations.direct'))
+            ->json('data'));
+
+        expect($conversations->contains(fn (array $conversation) => $conversation['id'] === $this->group->id
+            && $conversation['participant_count'] === 2
+            && $conversation['role'] === 'admin'
+            && ! array_key_exists('participants', $conversation)))->toBeTrue();
 
         $this->actingAs($members->first())
             ->get(route('chat.show', $big))
@@ -180,8 +298,8 @@ describe('show', function () {
                 ->has('messages', ChatService::MESSAGES_PER_PAGE)
                 ->where('pagination.has_more', true)
                 ->where('pagination.next_cursor', $expectedIds[0])
-                ->has('directMessages')
-                ->has('channelGroups')
+                ->missing('directMessages')
+                ->missing('channelGroups')
             );
 
         expect(collect($response->inertiaProps('messages'))->pluck('id')->all())->toBe($expectedIds);
@@ -202,24 +320,16 @@ describe('show', function () {
             );
     });
 
-    test('does not mark the conversation as read, and a sidebar partial reload only computes the sidebar', function () {
+    test('does not mark the conversation as read, and a partial reload only computes what it asks for', function () {
         conversationMessage($this->group, $this->user, 'Ping');
 
         $this->actingAs($this->colleague)
             ->get(route('chat.show', $this->group))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('directMessages.0.unread_count', 1)
-                ->where('directMessages.0.last_read_message_id', null)
-                ->reloadOnly(['directMessages', 'channelGroups'], fn (Assert $reload) => $reload
-                    ->missing('messages')
-                    ->missing('pagination')
-                    ->where('directMessages.0.unread_count', 1)
-                )
                 ->reloadOnly('messages', fn (Assert $reload) => $reload
                     ->has('messages', 2)
                     ->missing('pagination')
-                    ->missing('directMessages')
                 )
             );
 
@@ -463,13 +573,11 @@ describe('sidebar ordering', function () {
         conversationMessage($old, $this->colleague, 'Latest');
 
         $this->actingAs($this->user)
-            ->get(route('chat.index'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('directMessages.0.id', $old->id)
-                ->where('directMessages.1.id', $this->group->id)
-                ->where('directMessages.2.id', $recentEmpty->id)
-                ->where('directMessages.3.id', $active->id)
-            );
+            ->getJson(route('conversations.direct'))
+            ->assertJsonPath('data.0.id', $old->id)
+            ->assertJsonPath('data.1.id', $this->group->id)
+            ->assertJsonPath('data.2.id', $recentEmpty->id)
+            ->assertJsonPath('data.3.id', $active->id);
     });
 });
 
@@ -497,11 +605,9 @@ describe('read status', function () {
         $read = conversationMessage($this->group, $this->user, 'Two');
 
         $this->actingAs($this->colleague)
-            ->get(route('chat.index'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('directMessages.0.unread_count', 2)
-                ->where('directMessages.0.last_read_message_id', null)
-            );
+            ->getJson(route('conversations.direct'))
+            ->assertJsonPath('data.0.unread_count', 2)
+            ->assertJsonPath('data.0.last_read_message_id', null);
 
         participantFor($this->group, $this->colleague)->update(['last_read_message_id' => $read->id]);
 
@@ -511,13 +617,10 @@ describe('read status', function () {
         conversationMessage($this->group, $this->user, 'Joined', ['type' => 'system']);
 
         $this->actingAs($this->colleague)
-            ->get(route('chat.index'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Chat/Index')
-                ->where('directMessages.0.id', $this->group->id)
-                ->where('directMessages.0.unread_count', 2)
-                ->where('directMessages.0.last_read_message_id', $read->id)
-            );
+            ->getJson(route('conversations.direct'))
+            ->assertJsonPath('data.0.id', $this->group->id)
+            ->assertJsonPath('data.0.unread_count', 2)
+            ->assertJsonPath('data.0.last_read_message_id', $read->id);
     });
 
     test('sending a message marks it as read for the sender', function () {

@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/tooltip';
 import { socketHeaders } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
+import { useSidebarStore } from '@/composables/chat/sidebar/useSidebarStore';
 import { leave } from '@/routes/conversations';
 import type { ChatConversation } from '@/types/chat';
 import { useForm } from '@inertiajs/vue3';
@@ -36,12 +37,16 @@ const isAddMembersOpen = ref(false);
 const leaveForm = useForm({});
 const actionsAnchor = ref<HTMLElement>();
 
+const { removeConversation } = useSidebarStore();
+
 const leaveConversation = () => {
     const title = displayTitle.value;
+    const conversationId = props.conversation.id;
 
     leaveForm.delete(leave.url(props.conversation.id), {
         headers: socketHeaders(),
         onSuccess: () => {
+            removeConversation(conversationId);
             isLeaveDialogOpen.value = false;
             toast.success(`You left ${title}.`);
         },

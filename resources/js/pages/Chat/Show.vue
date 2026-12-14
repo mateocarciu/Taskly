@@ -12,22 +12,16 @@ import { useConversationSocket } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { useMessageViewport } from '@/composables/chat/conversation/useMessageViewport';
 import { useServerStateSync } from '@/composables/chat/conversation/useServerStateSync';
-import { SIDEBAR_PROPS } from '@/composables/chat/sidebar/useSidebarConversations';
 import { useTypingIndicator } from '@/composables/chat/conversation/useTypingIndicator';
-import type {
-    ChatConversation,
-    ChatMessage,
-    TeamChannelGroup,
-} from '@/types/chat';
+import type { ChatConversation, ChatMessage } from '@/types/chat';
 import type { CursorPagination } from '@/types';
+import { router } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{
     conversation: ChatConversation;
     messages: ChatMessage[];
     pagination: CursorPagination;
-    directMessages: ChatConversation[];
-    channelGroups: TeamChannelGroup[];
 }>();
 
 const conversationId = computed(() => props.conversation.id);
@@ -65,7 +59,6 @@ const server = useServerStateSync('Chat/Show', [
     'conversation',
     'messages',
     'pagination',
-    ...SIDEBAR_PROPS,
 ]);
 
 const handleSent = (message: ChatMessage) => {
@@ -89,6 +82,9 @@ const handleIncoming = (message: ChatMessage) => {
 
     // Typing state is cleared by the sender's is_typing=false event (or expiry).
     if (!chat.insert(message)) return;
+
+    // System messages announce member changes: the header's members are re-read.
+    if (message.type === 'system') router.reload({ only: ['conversation'] });
 
     // Own messages sent from another tab are already read server-side.
     viewport.revealArrivals(
@@ -196,8 +192,6 @@ watch(
         ref="shell"
         :title="displayTitle"
         :active-conversation-id="conversation.id"
-        :direct-messages="directMessages"
-        :channel-groups="channelGroups"
     >
         <section
             class="relative flex min-w-0 flex-1 flex-col bg-background"

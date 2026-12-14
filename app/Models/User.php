@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\LikePattern;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -152,7 +153,7 @@ class User extends Authenticatable
      */
     public function scopeWhereNameOrEmailContains(Builder $query, string $search): Builder
     {
-        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+        $pattern = LikePattern::contains($search);
 
         return $query->where(fn (Builder $query) => $query
             ->whereRaw("name like ? escape '!'", [$pattern])

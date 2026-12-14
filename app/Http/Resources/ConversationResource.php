@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Resources\Concerns\CursorPaginatesCollection;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -9,6 +10,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class ConversationResource extends JsonResource
 {
+    use CursorPaginatesCollection;
+
     /**
      * Transform the resource into an array.
      *
@@ -36,6 +39,7 @@ class ConversationResource extends JsonResource
             'team_id' => $this->team_id,
             'created_by' => $this->created_by,
             'created_at' => $this->created_at->toIso8601String(),
+            'last_activity_at' => $this->last_activity_at?->toIso8601String(),
             'team' => $this->whenLoaded('team', fn () => $this->team ? [
                 'id' => $this->team->id,
                 'name' => $this->team->name,

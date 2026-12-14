@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\ConversationController as ApiConversationController;
 use App\Http\Controllers\Api\ConversationParticipantController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\ConversationController;
@@ -12,6 +13,12 @@ Route::middleware(['auth', 'verified', 'hasTeam'])->group(function () {
         Route::post('conversations', 'store')->name('conversations.store');
         Route::post('conversations/{conversation}/participants', 'addParticipants')->name('conversations.participants.store');
         Route::delete('conversations/{conversation}/leave', 'leave')->name('conversations.leave');
+    });
+
+    Route::controller(ApiConversationController::class)->group(function () {
+        Route::get('conversations/direct', 'direct')->name('conversations.direct');
+        Route::get('conversations/channels', 'channels')->name('conversations.channels');
+        Route::get('conversations/{conversation}', 'show')->whereNumber('conversation')->name('conversations.show');
     });
 
     Route::get('conversations/{conversation}/participants', [ConversationParticipantController::class, 'index'])

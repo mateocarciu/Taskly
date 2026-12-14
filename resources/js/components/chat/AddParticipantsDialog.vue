@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { SIDEBAR_PROPS } from '@/composables/chat/sidebar/useSidebarConversations';
+import { useSidebarStore } from '@/composables/chat/sidebar/useSidebarStore';
 import { useSelectedUsers } from '@/composables/useSelectedUsers';
 import { firstErrorFor } from '@/lib/formErrors';
 import { store as storeParticipants } from '@/routes/conversations/participants';
@@ -72,6 +72,8 @@ watch(open, (isOpen) => {
     form.clearErrors();
 });
 
+const { refreshConversation } = useSidebarStore();
+
 const submit = () => {
     if (!canSubmit.value) return;
 
@@ -81,9 +83,10 @@ const submit = () => {
         preserveScroll: true,
         preserveState: true,
         // Messages arrive through the conversation socket (system message), so only the
-        // conversation meta and the sidebar lists need refreshing.
-        only: ['conversation', ...SIDEBAR_PROPS],
+        // conversation meta and its sidebar row need refreshing.
+        only: ['conversation'],
         onSuccess: () => {
+            void refreshConversation(props.conversation.id);
             open.value = false;
             toast.success(
                 count === 1 ? 'Member added' : `${count} members added`,

@@ -9,12 +9,10 @@ use App\Http\Resources\MessageResource;
 use App\Models\Conversation;
 use App\Services\ChatService;
 use Closure;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -22,9 +20,9 @@ class ConversationController extends Controller
 {
     public function __construct(private readonly ChatService $chatService) {}
 
-    public function index(Request $request): Response
+    public function index(): Response
     {
-        return Inertia::render('Chat/Index', $this->sidebarProps($request));
+        return Inertia::render('Chat/Index');
     }
 
     /**
@@ -46,7 +44,6 @@ class ConversationController extends Controller
                 'has_more' => $messagePage()['has_more'],
                 'next_cursor' => $messagePage()['next_cursor'],
             ],
-            ...$this->sidebarProps($request),
         ]);
     }
 
@@ -91,35 +88,6 @@ class ConversationController extends Controller
         }
 
         return to_route('chat.index');
-    }
-
-    /**
-     * Lazy props: the conversation lists share a single memoized listForUser() call,
-     * and nothing runs for props a partial reload skips.
-     *
-     * @return array<string, Closure(): mixed>
-     */
-    private function sidebarProps(Request $request): array
-    {
-        $user = $request->user();
-        $sidebar = $this->memoize(fn (): array => $this->chatService->listForUser($user));
-
-        return [
-            'directMessages' => fn () => ConversationResource::collection($sidebar()['directMessages'])->resolve($request),
-            'channelGroups' => fn () => $this->serializeChannelGroups($sidebar()['channelGroups'], $request),
-        ];
-    }
-
-    /**
-     * @param  Collection<int, array{team: array{id: int, name: string}, channels: EloquentCollection<int, Conversation>}>  $channelGroups
-     * @return list<array{team: array{id: int, name: string}, channels: array<int, array<string, mixed>>}>
-     */
-    private function serializeChannelGroups(Collection $channelGroups, Request $request): array
-    {
-        return $channelGroups->map(fn (array $group) => [
-            'team' => $group['team'],
-            'channels' => ConversationResource::collection($group['channels'])->resolve($request),
-        ])->values()->all();
     }
 
     /**

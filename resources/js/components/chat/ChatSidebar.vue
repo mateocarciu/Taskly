@@ -1,26 +1,26 @@
 <script setup lang="ts">
-import ChatSidebarEmptyHint from '@/components/chat/ChatSidebarEmptyHint.vue';
+import ChatSidebarChannels from '@/components/chat/ChatSidebarChannels.vue';
+import ChatSidebarDirectMessages from '@/components/chat/ChatSidebarDirectMessages.vue';
+import ChatSidebarHeader from '@/components/chat/ChatSidebarHeader.vue';
 import ChatSidebarSearch from '@/components/chat/ChatSidebarSearch.vue';
-import ChatSidebarSection from '@/components/chat/ChatSidebarSection.vue';
-import ConversationListItem from '@/components/chat/ConversationListItem.vue';
+import ChatSidebarSkeleton from '@/components/chat/ChatSidebarSkeleton.vue';
 import NewConversationModal from '@/components/chat/NewConversationModal.vue';
 import {
-    Tooltip,
-    TooltipContent,
-    TooltipTrigger,
-} from '@/components/ui/tooltip';
+    ResizableHandle,
+    ResizablePanel,
+    ResizablePanelGroup,
+} from '@/components/ui/resizable';
 import { useCollapsedSections } from '@/composables/chat/sidebar/useCollapsedSections';
-import { useRestoredScroll } from '@/composables/chat/sidebar/useRestoredScroll';
 import { useSidebarConversations } from '@/composables/chat/sidebar/useSidebarConversations';
 import { useSidebarSearch } from '@/composables/chat/sidebar/useSidebarSearch';
+import {
+    useSidebarStore,
+    useSidebarSync,
+} from '@/composables/chat/sidebar/useSidebarStore';
 import { cn } from '@/lib/utils';
-import type {
-    ChatConversation,
-    TeamChannelGroup,
-    ConversationMode,
-} from '@/types/chat';
+import type { ConversationMode } from '@/types/chat';
 import { usePage } from '@inertiajs/vue3';
-import { MessageSquarePlus, SearchX } from '@lucide/vue';
+import { SearchX } from '@lucide/vue';
 import type { ClassValue } from 'clsx';
 import { computed, ref, useAttrs } from 'vue';
 
@@ -48,8 +48,6 @@ const rootClass = () =>
 
 const props = defineProps<{
     activeConversationId: number | null;
-    directMessages: ChatConversation[];
-    channelGroups: TeamChannelGroup[];
 }>();
 
 const page = usePage();
@@ -57,7 +55,14 @@ const currentUserId = computed<number | undefined>(
     () => page.props.auth.user?.id,
 );
 
-const conversations = useSidebarConversations(props, currentUserId);
+useSidebarSync(currentUserId);
+const store = useSidebarStore();
+const { isLoaded } = store;
+
+const conversations = useSidebarConversations(
+    () => props.activeConversationId,
+    currentUserId,
+);
 const {
     directMessages: localDirectMessages,
     markLocallyRead,
@@ -71,13 +76,65 @@ const {
     filteredChannelGroups,
     filteredDirectMessages,
     hasNoResults,
+    hasMoreResults,
+    isLoadingMoreResults,
+    loadMoreResults,
 } = useSidebarSearch(conversations, currentUserId);
 
 const sections = useCollapsedSections('chat.sidebar.collapsed');
 
-const { container: scrollContainer, onScroll } = useRestoredScroll(
-    'chat.sidebar.scroll',
+const showsDirectMessages = computed(
+    () => !isSearching.value || filteredDirectMessages.value.length > 0,
 );
+const showsChannels = computed(() => filteredChannelGroups.value.length > 0);
+const isDirectCollapsed = computed(
+    () => sections.isCollapsed('direct') && !isSearching.value,
+);
+
+const isSplit = computed(
+    () =>
+        showsDirectMessages.value &&
+        showsChannels.value &&
+        !isDirectCollapsed.value,
+);
+
+const directList = computed(() => ({
+    conversations: filteredDirectMessages.value,
+    activeConversationId: props.activeConversationId,
+    currentUserId: currentUserId.value,
+    unreadCount: unreadTotal(localDirectMessages.value),
+    collapsed: sections.isCollapsed('direct'),
+    forceOpen: isSearching.value,
+    hasMore: isSearching.value
+        ? hasMoreResults.value
+        : store.hasMoreDirect.value,
+    isLoadingMore: isSearching.value
+        ? isLoadingMoreResults.value
+        : store.isLoadingMore.value,
+    loadMore: () =>
+        isSearching.value ? loadMoreResults() : store.loadMoreDirect(),
+}));
+
+const directListEvents = {
+    toggle: () => sections.toggle('direct'),
+    add: () => openModal('direct'),
+    select: markLocallyRead,
+};
+
+const channelList = computed(() => ({
+    groups: filteredChannelGroups.value,
+    activeConversationId: props.activeConversationId,
+    currentUserId: currentUserId.value,
+    isCollapsed: sections.isCollapsed,
+    unreadTotal,
+    forceOpen: isSearching.value,
+}));
+
+const channelListEvents = {
+    toggle: sections.toggle,
+    add: (teamId: number) => openModal('channel', teamId),
+    select: markLocallyRead,
+};
 
 const isModalOpen = ref(false);
 const modalMode = ref<ConversationMode>('direct');
@@ -95,35 +152,20 @@ defineExpose({ applyActivity });
 
 <template>
     <aside v-bind="rootAttrs()" :class="rootClass()" aria-label="Conversations">
-        <div class="flex h-14 shrink-0 items-center justify-between px-4">
-            <h2 class="text-[15px] font-semibold tracking-tight">Messages</h2>
-            <Tooltip>
-                <TooltipTrigger as-child>
-                    <button
-                        type="button"
-                        class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-                        aria-label="New message"
-                        @click="openModal('direct')"
-                    >
-                        <MessageSquarePlus class="size-4" />
-                    </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">New message</TooltipContent>
-            </Tooltip>
-        </div>
+        <ChatSidebarHeader @new-message="openModal('direct')" />
 
         <div class="shrink-0 px-3 pb-3">
             <ChatSidebarSearch v-model="searchQuery" />
         </div>
 
         <nav
-            ref="scrollContainer"
-            class="flex-1 space-y-4 overflow-y-auto px-2 pb-4"
+            class="flex min-h-0 flex-1 flex-col px-2 pb-4"
             aria-label="Conversation list"
-            @scroll.passive="onScroll"
         >
+            <ChatSidebarSkeleton v-if="!isLoaded" />
+
             <div
-                v-if="hasNoResults"
+                v-else-if="hasNoResults"
                 class="flex flex-col items-center px-4 py-10 text-center"
             >
                 <SearchX class="mb-3 size-8 text-muted-foreground/60" />
@@ -133,59 +175,51 @@ defineExpose({ applyActivity });
                 </p>
             </div>
 
-            <template v-else>
-                <ChatSidebarSection
-                    v-if="!isSearching || filteredDirectMessages.length > 0"
-                    title="Direct messages"
-                    add-label="New message"
-                    :collapsed="sections.isCollapsed('direct')"
-                    :force-open="isSearching"
-                    :unread-count="unreadTotal(localDirectMessages)"
-                    @toggle="sections.toggle('direct')"
-                    @add="openModal('direct')"
-                >
-                    <ConversationListItem
-                        v-for="conversation in filteredDirectMessages"
-                        :key="conversation.id"
-                        :conversation="conversation"
-                        :active="conversation.id === activeConversationId"
-                        :current-user-id="currentUserId"
-                        @select="markLocallyRead"
+            <ResizablePanelGroup
+                v-else-if="isSplit"
+                direction="vertical"
+                auto-save-id="chat.sidebar.split"
+                class="min-h-0 flex-1"
+            >
+                <ResizablePanel :default-size="50" :min-size="20">
+                    <ChatSidebarDirectMessages
+                        class="h-full pb-2"
+                        v-bind="directList"
+                        v-on="directListEvents"
                     />
-                    <ChatSidebarEmptyHint
-                        v-if="filteredDirectMessages.length === 0"
-                        message="No messages yet."
-                        action-label="Start a conversation"
-                        @action="openModal('direct')"
+                </ResizablePanel>
+                <ResizableHandle
+                    class="bg-sidebar-border transition-colors hover:bg-sidebar-ring data-[orientation=vertical]:after:h-3 data-[state=drag]:bg-sidebar-ring"
+                    aria-label="Resize direct messages and channels"
+                />
+                <ResizablePanel :default-size="50" :min-size="20">
+                    <ChatSidebarChannels
+                        class="h-full pt-3"
+                        v-bind="channelList"
+                        v-on="channelListEvents"
                     />
-                </ChatSidebarSection>
+                </ResizablePanel>
+            </ResizablePanelGroup>
 
-                <ChatSidebarSection
-                    v-for="group in filteredChannelGroups"
-                    :key="`team-${group.team.id}`"
-                    :title="group.team.name"
-                    add-label="Create channel"
-                    :collapsed="sections.isCollapsed(`team-${group.team.id}`)"
-                    :force-open="isSearching"
-                    :unread-count="unreadTotal(group.channels)"
-                    @toggle="sections.toggle(`team-${group.team.id}`)"
-                    @add="openModal('channel', group.team.id)"
-                >
-                    <ConversationListItem
-                        v-for="channel in group.channels"
-                        :key="channel.id"
-                        :conversation="channel"
-                        :active="channel.id === activeConversationId"
-                        :current-user-id="currentUserId"
-                        @select="markLocallyRead"
-                    />
-                    <ChatSidebarEmptyHint
-                        v-if="group.channels.length === 0"
-                        message="No channels yet."
-                        action-label="Create one"
-                        @action="openModal('channel', group.team.id)"
-                    />
-                </ChatSidebarSection>
+            <template v-else>
+                <ChatSidebarDirectMessages
+                    v-if="showsDirectMessages"
+                    :class="showsChannels ? 'shrink-0' : 'flex-1'"
+                    v-bind="directList"
+                    v-on="directListEvents"
+                />
+                <ChatSidebarChannels
+                    v-if="showsChannels"
+                    :class="
+                        cn(
+                            'flex-1',
+                            showsDirectMessages &&
+                                'mt-3 border-t border-sidebar-border pt-3',
+                        )
+                    "
+                    v-bind="channelList"
+                    v-on="channelListEvents"
+                />
             </template>
         </nav>
 

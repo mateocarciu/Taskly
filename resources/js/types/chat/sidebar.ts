@@ -1,7 +1,7 @@
-import type { ChatConversation, TeamChannelGroup } from './models';
+import type { CursorPagination } from '@/types';
+import type { ChatConversation } from './models';
 
-export interface SidebarConversationSource {
-    activeConversationId: number | null;
-    directMessages: ChatConversation[];
-    channelGroups: TeamChannelGroup[];
+export interface DirectMessagePage {
+    data: ChatConversation[];
+    pagination: CursorPagination<string>;
 }

@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Observers\ConversationObserver;
 use Closure;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+#[ObservedBy([ConversationObserver::class])]
 class Conversation extends Model
 {
     /** Enough participants to name an untitled group; the full list is paginated. */
@@ -57,6 +60,7 @@ class Conversation extends Model
         return [
             'is_private' => 'boolean',
             'created_by' => 'integer',
+            'last_activity_at' => 'datetime',
         ];
     }
 

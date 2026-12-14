@@ -16,7 +16,10 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->boolean('is_private')->default(false);
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('last_activity_at')->nullable();
             $table->timestamps();
+
+            $table->index(['last_activity_at', 'id']);
         });
 
         Schema::create('messages', function (Blueprint $table) {

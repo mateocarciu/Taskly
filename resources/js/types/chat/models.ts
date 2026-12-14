@@ -68,9 +68,9 @@ export interface ChatConversation {
     description: string | null;
     is_private: boolean;
     team_id: number | null;
-    /** Null once the creator's account has been deleted. */
     created_by: number | null;
     created_at: string;
+    last_activity_at: string | null;
     team?: {
         id: number;
         name: string;
