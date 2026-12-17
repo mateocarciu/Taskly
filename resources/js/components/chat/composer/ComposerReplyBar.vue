@@ -5,11 +5,8 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import {
-    attachmentSummary,
-    authorName,
-    stripChatFormatting,
-} from '@/lib/chatText';
+import { attachmentSummary, stripChatFormatting } from '@/lib/chatText';
+import { authorName } from '@/lib/users';
 import type { ChatMessage } from '@/types/chat';
 import { CornerUpLeft, X } from '@lucide/vue';
 import { computed } from 'vue';

@@ -1,5 +1,6 @@
 import { InertiaLinkProps } from '@inertiajs/vue3';
 import type { LucideIcon } from '@lucide/vue';
+import type { UserLabel } from './users';
 
 export interface Auth {
     user: User;
@@ -148,10 +149,7 @@ export interface TaskComment {
     body: string;
     parent_id?: number | null;
     created_at: string;
-    user: {
-        id: number;
-        name: string;
-    };
+    user: UserLabel | null;
     replies?: TaskComment[];
 }
 

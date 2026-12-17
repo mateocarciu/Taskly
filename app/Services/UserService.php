@@ -117,13 +117,16 @@ class UserService
 
     /**
      * Their participations are removed by foreign key cascades, so the conversations they
-     * were in are collected first to make sure each keeps an admin. Runs in a transaction.
+     * were in are collected first to make sure each keeps an admin. Notifications are
+     * polymorphic, with no foreign key to cascade, so they are deleted here. Runs in a
+     * transaction.
      */
     public function delete(User $user): void
     {
         DB::transaction(function () use ($user): void {
             $conversationIds = $user->conversations()->pluck('conversations.id');
 
+            $user->notifications()->delete();
             $user->delete();
 
             Conversation::query()

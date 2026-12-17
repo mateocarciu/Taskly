@@ -11,7 +11,7 @@ import MessageReactions from '@/components/chat/message/MessageReactions.vue';
 import MessageReplyQuote from '@/components/chat/message/MessageReplyQuote.vue';
 import MessageToolbar from '@/components/chat/message/MessageToolbar.vue';
 import { useMessageActions } from '@/composables/chat/message/useMessageActions';
-import { authorName } from '@/lib/chatText';
+import { authorName } from '@/lib/users';
 import type { ChatMessage, ReactionGroup } from '@/types/chat';
 import { usePage } from '@inertiajs/vue3';
 import { Trash2 } from '@lucide/vue';

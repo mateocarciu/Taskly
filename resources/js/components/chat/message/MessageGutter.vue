@@ -9,7 +9,7 @@ import {
     formatChatFullDateTime,
     formatShortTime,
 } from '@/composables/useDateFormatter';
-import { authorName } from '@/lib/chatText';
+import { authorName } from '@/lib/users';
 import type { ChatMessage } from '@/types/chat';
 import { computed } from 'vue';
 

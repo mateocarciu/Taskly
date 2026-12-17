@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Str;
 
 describe('user management', function () {
     test('owner can view users page', function () {
@@ -200,6 +202,26 @@ describe('user management', function () {
         $this->assertDatabaseMissing('users', [
             'id' => $target->id,
         ]);
+    });
+
+    test('deleting a user removes their notifications only', function () {
+        $owner = User::factory()->owner()->create();
+        $target = User::factory()->member()->create();
+
+        foreach ([$target, $owner] as $notifiable) {
+            $notifiable->notifications()->create([
+                'id' => (string) Str::uuid(),
+                'type' => 'test',
+                'data' => [],
+            ]);
+        }
+
+        $this->actingAs($owner)
+            ->delete(route('settings.users.destroy', $target))
+            ->assertRedirect();
+
+        expect(DatabaseNotification::query()->where('notifiable_id', $target->id)->exists())->toBeFalse()
+            ->and($owner->notifications()->count())->toBe(1);
     });
 
     test('owner cannot delete themselves', function () {

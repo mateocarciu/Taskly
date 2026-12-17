@@ -8,6 +8,7 @@ import ThreadConnector from '@/components/discussion/ThreadConnector.vue';
 import InputError from '@/components/InputError.vue';
 import TaskRichTextEditor from '@/components/tasks/TaskRichTextEditor.vue';
 import { Button } from '@/components/ui/button';
+import { authorName } from '@/lib/users';
 import type { TaskComment } from '@/types';
 import { usePage } from '@inertiajs/vue3';
 import { ChevronDown } from '@lucide/vue';
@@ -46,8 +47,11 @@ const MAX_DEPTH = 2;
 
 const page = usePage();
 const isOwner = computed(
-    () => props.comment.user.id === page.props.auth.user?.id,
+    () =>
+        props.comment.user !== null &&
+        props.comment.user.id === page.props.auth.user?.id,
 );
+const author = computed(() => authorName(props.comment.user));
 
 const isEditing = ref(false);
 const editBody = ref('');
@@ -121,7 +125,11 @@ const hasThreadBelow = computed(
         >
             <template #gutter>
                 <div class="flex shrink-0 flex-col items-center self-stretch">
-                    <AuthorAvatar :name="comment.user.name" class="mt-0.5" />
+                    <AuthorAvatar
+                        :name="author"
+                        :deleted="!comment.user"
+                        class="mt-0.5"
+                    />
                     <!-- Runs through the row's bottom padding to meet the first reply's connector. -->
                     <span
                         v-if="isThreaded && hasThreadBelow"
@@ -131,10 +139,7 @@ const hasThreadBelow = computed(
                 </div>
             </template>
 
-            <AuthorLine
-                :name="comment.user.name"
-                :created-at="comment.created_at"
-            />
+            <AuthorLine :name="author" :created-at="comment.created_at" />
 
             <div v-if="isEditing" class="mt-1 space-y-2">
                 <TaskRichTextEditor
@@ -214,7 +219,7 @@ const hasThreadBelow = computed(
                 <div class="space-y-2 py-2">
                     <TaskRichTextEditor
                         :model-value="replyBody"
-                        :placeholder="`Reply to ${comment.user.name}...`"
+                        :placeholder="`Reply to ${author}...`"
                         @update:model-value="emit('updateReplyBody', $event)"
                     />
                     <InputError :message="replyError" />

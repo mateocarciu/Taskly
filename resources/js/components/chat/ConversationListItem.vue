@@ -13,10 +13,10 @@ import {
 import { useToday } from '@/composables/useToday';
 import {
     attachmentSummary,
-    DELETED_USER_NAME,
     stripChatFormatting,
     untitledGroupName,
 } from '@/lib/chatText';
+import { DELETED_USER_NAME } from '@/lib/users';
 import { cn } from '@/lib/utils';
 import { show } from '@/routes/chat';
 import type { ChatConversation } from '@/types/chat';

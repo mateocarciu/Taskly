@@ -6,6 +6,7 @@ use App\Models\TaskComment;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\UserService;
 
 beforeEach(function () {
     $this->team = Team::factory()->create();
@@ -144,5 +145,41 @@ describe('comments', function () {
         expect($comment->body)->toContain('<p>Helpful comment</p>')
             ->and($comment->body)->not->toContain('<script>')
             ->and($comment->body)->not->toContain('javascript:');
+    });
+
+    test('keeps a deleted author\'s comments and the replies under them, without an author', function () {
+        $task = Task::factory()->create([
+            'team_id' => $this->team->id,
+            'column_id' => $this->column->id,
+        ]);
+        $author = User::factory()->create(['team_id' => $this->team->id]);
+        TeamMembership::create(['team_id' => $this->team->id, 'user_id' => $author->id]);
+
+        $parent = TaskComment::create([
+            'task_id' => $task->id,
+            'user_id' => $author->id,
+            'body' => 'Written before leaving',
+        ]);
+        TaskComment::create([
+            'task_id' => $task->id,
+            'user_id' => $this->user->id,
+            'parent_id' => $parent->id,
+            'body' => 'A reply that must survive',
+        ]);
+
+        app(UserService::class)->delete($author);
+
+        $this->actingAs($this->user)
+            ->get(route('tasks.comments.index', $task))
+            ->assertOk()
+            ->assertJsonPath('comments.0.body', 'Written before leaving')
+            ->assertJsonPath('comments.0.user', null)
+            ->assertJsonPath('comments.0.replies.0.body', 'A reply that must survive')
+            ->assertJsonPath('comments.0.replies.0.user.id', $this->user->id);
+
+        $this->put(route('tasks.comments.update', [$task, $parent]), ['body' => 'Hijacked'])
+            ->assertForbidden();
+        $this->delete(route('tasks.comments.destroy', [$task, $parent]))
+            ->assertForbidden();
     });
 });

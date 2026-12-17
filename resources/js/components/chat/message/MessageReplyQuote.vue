@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useInitials } from '@/composables/useInitials';
-import { authorName, stripChatFormatting } from '@/lib/chatText';
+import { stripChatFormatting } from '@/lib/chatText';
+import { authorName } from '@/lib/users';
 import type { ReplyReference } from '@/types/chat';
 import { Paperclip, UserX } from '@lucide/vue';
 import { computed } from 'vue';

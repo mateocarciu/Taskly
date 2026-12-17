@@ -9,6 +9,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { formatDateTime as formatTaskDateTime } from '@/composables/useDateFormatter';
+import { authorName } from '@/lib/users';
 import { ensureMinimumDelay } from '@/lib/utils';
 import { show, update } from '@/routes/tasks';
 import comments from '@/routes/tasks/comments';
@@ -160,7 +161,7 @@ const timelineEvents = computed(() => {
 });
 
 const getEventLabel = (event: TaskEvent) => {
-    const actorName = event.actor?.name ?? 'Someone';
+    const actorName = authorName(event.actor);
 
     if (event.type === 'created') {
         return `Created by ${actorName}`;
