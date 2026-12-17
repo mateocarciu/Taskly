@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ConversationMuteRequest;
 use App\Http\Requests\DirectConversationIndexRequest;
 use App\Http\Resources\ConversationResource;
 use App\Models\Conversation;
 use App\Services\ChatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * The chat sidebar rows: direct messages one page at a time, channels all at once.
@@ -25,6 +27,13 @@ class ConversationController extends Controller
         ));
     }
 
+    public function directUnread(Request $request): JsonResponse
+    {
+        return response()->json([
+            'unread_total' => $this->chatService->countUnreadDirectMessages($request->user()),
+        ]);
+    }
+
     public function channels(Request $request): JsonResponse
     {
         $groups = $this->chatService->channelGroupsForUser($request->user());
@@ -33,6 +42,13 @@ class ConversationController extends Controller
             'team' => $group['team'],
             'channels' => ConversationResource::collection($group['channels'])->resolve($request),
         ])->values());
+    }
+
+    public function mute(ConversationMuteRequest $request, Conversation $conversation): Response
+    {
+        $this->chatService->setMuted($conversation, $request->user(), $request->boolean('muted'));
+
+        return response()->noContent();
     }
 
     public function show(Request $request, Conversation $conversation): JsonResponse

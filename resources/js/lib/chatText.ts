@@ -10,6 +10,11 @@ export const stripChatFormatting = (body: string | null | undefined): string =>
         .replace(/\s+/g, ' ')
         .trim();
 
+export const DELETED_USER_NAME = 'Deleted user';
+
+export const authorName = (user: { name: string } | null | undefined): string =>
+    user?.name ?? DELETED_USER_NAME;
+
 /**
  * Human-readable placeholder for a message that has attachments but no text.
  */

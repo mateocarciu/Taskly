@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/resizable';
 import { useCollapsedSections } from '@/composables/chat/sidebar/useCollapsedSections';
 import { useSidebarConversations } from '@/composables/chat/sidebar/useSidebarConversations';
+import { useChatPermissions } from '@/composables/chat/useChatPermissions';
 import { useSidebarSearch } from '@/composables/chat/sidebar/useSidebarSearch';
 import {
     useSidebarStore,
@@ -31,6 +32,10 @@ import { computed, ref, useAttrs } from 'vue';
  */
 defineOptions({ inheritAttrs: false });
 
+const props = defineProps<{
+    activeConversationId: number | null;
+}>();
+
 // attrs are not reactive, so these are read during render (which re-runs whenever the
 // parent passes different attrs) rather than cached in computed refs.
 const attrs = useAttrs();
@@ -46,10 +51,6 @@ const rootClass = () =>
         attrs.class as ClassValue,
     );
 
-const props = defineProps<{
-    activeConversationId: number | null;
-}>();
-
 const page = usePage();
 const currentUserId = computed<number | undefined>(
     () => page.props.auth.user?.id,
@@ -63,12 +64,8 @@ const conversations = useSidebarConversations(
     () => props.activeConversationId,
     currentUserId,
 );
-const {
-    directMessages: localDirectMessages,
-    markLocallyRead,
-    unreadTotal,
-    applyActivity,
-} = conversations;
+const { markLocallyRead, unreadTotal, directUnreadTotal, applyActivity } =
+    conversations;
 
 const {
     query: searchQuery,
@@ -82,6 +79,7 @@ const {
 } = useSidebarSearch(conversations, currentUserId);
 
 const sections = useCollapsedSections('chat.sidebar.collapsed');
+const { canCreateChannels } = useChatPermissions();
 
 const showsDirectMessages = computed(
     () => !isSearching.value || filteredDirectMessages.value.length > 0,
@@ -98,21 +96,25 @@ const isSplit = computed(
         !isDirectCollapsed.value,
 );
 
+const hasMoreDirectMessages = computed(() =>
+    isSearching.value ? hasMoreResults.value : store.hasMoreDirect.value,
+);
+const isLoadingMoreDirectMessages = computed(() =>
+    isSearching.value ? isLoadingMoreResults.value : store.isLoadingMore.value,
+);
+const loadMoreDirectMessages = () =>
+    isSearching.value ? loadMoreResults() : store.loadMoreDirect();
+
 const directList = computed(() => ({
     conversations: filteredDirectMessages.value,
     activeConversationId: props.activeConversationId,
     currentUserId: currentUserId.value,
-    unreadCount: unreadTotal(localDirectMessages.value),
+    unreadCount: directUnreadTotal.value,
     collapsed: sections.isCollapsed('direct'),
     forceOpen: isSearching.value,
-    hasMore: isSearching.value
-        ? hasMoreResults.value
-        : store.hasMoreDirect.value,
-    isLoadingMore: isSearching.value
-        ? isLoadingMoreResults.value
-        : store.isLoadingMore.value,
-    loadMore: () =>
-        isSearching.value ? loadMoreResults() : store.loadMoreDirect(),
+    hasMore: hasMoreDirectMessages.value,
+    isLoadingMore: isLoadingMoreDirectMessages.value,
+    loadMore: loadMoreDirectMessages,
 }));
 
 const directListEvents = {
@@ -128,6 +130,7 @@ const channelList = computed(() => ({
     isCollapsed: sections.isCollapsed,
     unreadTotal,
     forceOpen: isSearching.value,
+    canCreate: canCreateChannels.value,
 }));
 
 const channelListEvents = {

@@ -5,9 +5,11 @@ import {
     direct as directRoute,
     show as showRoute,
 } from '@/routes/conversations';
+import { unread as directUnreadRoute } from '@/routes/conversations/direct';
 import type {
     ChatConversation,
     DirectMessagePage,
+    DirectUnreadTotal,
     TeamChannelGroup,
 } from '@/types/chat';
 import { useHttp } from '@inertiajs/vue3';
@@ -23,6 +25,7 @@ import { toast } from 'vue-sonner';
 const directMessages = ref<ChatConversation[]>([]);
 const channelGroups = ref<TeamChannelGroup[]>([]);
 const hasMoreDirect = ref(false);
+const unloadedDirectUnread = ref(0);
 const isLoaded = ref(false);
 const isLoadingMore = ref(false);
 
@@ -36,6 +39,7 @@ const pendingConversations = new Set<number>();
 const directHttp = useHttp<Record<string, never>, DirectMessagePage>({});
 const channelsHttp = useHttp<Record<string, never>, TeamChannelGroup[]>({});
 const conversationHttp = useHttp<Record<string, never>, ChatConversation>({});
+const directUnreadHttp = useHttp<Record<string, never>, DirectUnreadTotal>({});
 
 const activityTime = (conversation: ChatConversation): number =>
     Date.parse(conversation.last_activity_at ?? conversation.created_at);
@@ -46,6 +50,16 @@ const isMoreRecent = (a: ChatConversation, b: ChatConversation): boolean => {
 
     return difference !== 0 ? difference > 0 : a.id > b.id;
 };
+
+/** Muted conversations keep their unread count to their own row. */
+const sectionUnread = (conversations: ChatConversation[]): number =>
+    conversations.reduce(
+        (total, conversation) =>
+            conversation.is_muted
+                ? total
+                : total + (conversation.unread_count ?? 0),
+        0,
+    );
 
 const findConversation = (id: number): ChatConversation | undefined =>
     directMessages.value.find((conversation) => conversation.id === id) ??
@@ -75,6 +89,28 @@ const insertDirect = (conversation: ChatConversation) => {
     directMessages.value = others;
 };
 
+/**
+ * Re-reads the server total for when the direct messages past the loaded pages may
+ * have changed unseen. Loaded rows follow realtime activity, so the rest is the total
+ * minus what they already count.
+ */
+const syncUnloadedDirectUnread = async (): Promise<void> => {
+    const request = generation;
+
+    try {
+        const { unread_total } = await directUnreadHttp.get(
+            directUnreadRoute.url(),
+        );
+        if (request !== generation) return;
+
+        unloadedDirectUnread.value = hasMoreDirect.value
+            ? Math.max(0, unread_total - sectionUnread(directMessages.value))
+            : 0;
+    } catch {
+        // The section badge keeps its previous count.
+    }
+};
+
 const fetchChannels = async (): Promise<void> => {
     const request = generation;
     const groups = await channelsHttp.get(channelsRoute.url());
@@ -98,6 +134,8 @@ const refresh = async (): Promise<void> => {
         directMessages.value = page.data;
         hasMoreDirect.value = page.pagination.has_more;
         nextCursor = page.pagination.next_cursor;
+        unloadedDirectUnread.value = 0;
+        if (hasMoreDirect.value) void syncUnloadedDirectUnread();
     } catch {
         if (request !== generation) return;
 
@@ -122,14 +160,15 @@ const loadMoreDirect = async (): Promise<void> => {
 
         // A conversation that moved up while this page loaded is already listed.
         const loadedIds = new Set(directMessages.value.map((c) => c.id));
-        directMessages.value = [
-            ...directMessages.value,
-            ...page.data.filter(
-                (conversation) => !loadedIds.has(conversation.id),
-            ),
-        ];
+        const added = page.data.filter(
+            (conversation) => !loadedIds.has(conversation.id),
+        );
+        directMessages.value = [...directMessages.value, ...added];
         hasMoreDirect.value = page.pagination.has_more;
         nextCursor = page.pagination.next_cursor;
+        unloadedDirectUnread.value = hasMoreDirect.value
+            ? Math.max(0, unloadedDirectUnread.value - sectionUnread(added))
+            : 0;
     } catch {
         if (request === generation) {
             toast.error('Unable to load more conversations.');
@@ -155,6 +194,7 @@ const ensureConversation = async (id: number): Promise<void> => {
             await fetchChannels();
         } else {
             insertDirect(conversation);
+            void syncUnloadedDirectUnread();
         }
     } catch {
         // Not a participant (any more): nothing to show.
@@ -183,6 +223,8 @@ const refreshConversation = async (id: number): Promise<void> => {
 };
 
 const removeConversation = (id: number) => {
+    if (!findConversation(id)) void syncUnloadedDirectUnread();
+
     directMessages.value = directMessages.value.filter((c) => c.id !== id);
     channelGroups.value = channelGroups.value.map((group) => ({
         ...group,
@@ -195,6 +237,7 @@ const reset = () => {
     directMessages.value = [];
     channelGroups.value = [];
     hasMoreDirect.value = false;
+    unloadedDirectUnread.value = 0;
     isLoaded.value = false;
     isLoadingMore.value = false;
     nextCursor = null;
@@ -206,13 +249,16 @@ export function useSidebarStore() {
         directMessages,
         channelGroups,
         hasMoreDirect,
+        unloadedDirectUnread,
         isLoaded,
         isLoadingMore,
+        sectionUnread,
         findConversation,
         loadMoreDirect,
         ensureConversation,
         refreshConversation,
         removeConversation,
+        syncUnloadedDirectUnread,
         /** Moves a direct message or group to where its activity now puts it. */
         repositionDirect: (id: number) => {
             const conversation = findConversation(id);

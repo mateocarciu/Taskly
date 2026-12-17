@@ -14,6 +14,7 @@ import { index as chatIndex } from '@/routes/chat';
 import type { ChatConversation } from '@/types/chat';
 import { Link } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
+import { computed } from 'vue';
 
 const props = defineProps<{
     conversation: ChatConversation;
@@ -21,6 +22,12 @@ const props = defineProps<{
 
 const { isChannel, isDirect, displayTitle, memberCountLabel } =
     useConversationMeta(() => props.conversation);
+
+const subtitle = computed(() => {
+    if (props.conversation.description) return props.conversation.description;
+
+    return isDirect.value ? 'Direct message' : memberCountLabel.value;
+});
 </script>
 
 <template>
@@ -65,19 +72,16 @@ const { isChannel, isDirect, displayTitle, memberCountLabel } =
                 </Badge>
             </div>
             <p class="truncate text-xs leading-tight text-muted-foreground">
-                <template v-if="conversation.description">
-                    {{ conversation.description }}
-                </template>
-                <template v-else-if="isDirect"> Direct message </template>
-                <template v-else>{{ memberCountLabel }}</template>
+                {{ subtitle }}
             </p>
         </div>
 
         <div class="flex shrink-0 items-center gap-1">
-            <template v-if="!isDirect">
-                <ConversationMembersMenu :conversation="conversation" />
-                <ConversationActionsMenu :conversation="conversation" />
-            </template>
+            <ConversationMembersMenu
+                v-if="!isDirect"
+                :conversation="conversation"
+            />
+            <ConversationActionsMenu :conversation="conversation" />
         </div>
     </header>
 </template>

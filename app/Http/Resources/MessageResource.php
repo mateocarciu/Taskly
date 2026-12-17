@@ -65,10 +65,10 @@ class MessageResource extends JsonResource
             'edited_at' => $this->edited_at?->toIso8601String(),
             'created_at' => $this->created_at->toIso8601String(),
             'deleted_at' => $this->deleted_at?->toIso8601String(),
-            'user' => $this->whenLoaded('user', fn () => [
+            'user' => $this->whenLoaded('user', fn () => $this->user ? [
                 'id' => $this->user->id,
                 'name' => $this->user->name,
-            ]),
+            ] : null),
             'attachments' => $isDeleted
                 ? []
                 : $this->whenLoaded('attachments', fn () => $this->attachments->map(fn (Attachment $attachment) => [

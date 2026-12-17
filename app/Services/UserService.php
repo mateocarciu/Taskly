@@ -16,7 +16,10 @@ class UserService
 
     public const MANAGED_PER_PAGE = 10;
 
-    public function __construct(private ChatService $chatService) {}
+    public function __construct(
+        private ChatService $chatService,
+        private ChannelMembershipService $channelMembership,
+    ) {}
 
     /**
      * Users matched on name or email, for the pickers. A team keeps its members (owners
@@ -78,12 +81,17 @@ class UserService
             $data['role'] = 'member';
         }
 
-        return User::create([
+        $user = User::create([
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => Hash::make($data['password']),
             'role' => $data['role'],
         ]);
+
+        // Admins belong to every channel from the start.
+        $this->channelMembership->syncUser($user);
+
+        return $user;
     }
 
     /**
@@ -126,7 +134,8 @@ class UserService
     }
 
     /**
-     * The current owner steps down to admin.
+     * The current owner steps down to admin. The new owner belongs to every channel, which
+     * they may not have as a member before.
      */
     public function transferOwnership(User $currentOwner, int $targetId): User
     {
@@ -134,6 +143,8 @@ class UserService
 
         $currentOwner->update(['role' => 'admin']);
         $target->update(['role' => 'owner']);
+
+        $this->channelMembership->syncUser($target);
 
         return $target;
     }

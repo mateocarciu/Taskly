@@ -10,12 +10,13 @@ import { computed, useId } from 'vue';
 const props = withDefaults(
     defineProps<{
         title: string;
-        addLabel: string;
+        addLabel?: string;
         collapsed?: boolean;
         unreadCount?: number;
         forceOpen?: boolean;
     }>(),
     {
+        addLabel: undefined,
         collapsed: false,
         unreadCount: 0,
         forceOpen: false,
@@ -58,7 +59,7 @@ const unreadLabel = computed(() =>
                 </span>
             </button>
 
-            <Tooltip>
+            <Tooltip v-if="addLabel">
                 <TooltipTrigger as-child>
                     <button
                         type="button"

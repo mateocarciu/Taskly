@@ -12,6 +12,7 @@ defineProps<{
     isCollapsed: (sectionKey: string) => boolean;
     unreadTotal: (conversations: ChatConversation[]) => number;
     forceOpen: boolean;
+    canCreate: boolean;
 }>();
 
 defineEmits<{
@@ -23,6 +24,8 @@ defineEmits<{
 const { container, onScroll } = useRestoredScroll(
     'chat.sidebar.scroll.channels',
 );
+
+const sectionKey = (group: TeamChannelGroup) => `team-${group.team.id}`;
 </script>
 
 <template>
@@ -33,13 +36,13 @@ const { container, onScroll } = useRestoredScroll(
     >
         <ChatSidebarSection
             v-for="group in groups"
-            :key="`team-${group.team.id}`"
+            :key="sectionKey(group)"
             :title="group.team.name"
-            add-label="Create channel"
-            :collapsed="isCollapsed(`team-${group.team.id}`)"
+            :add-label="canCreate ? 'Create channel' : undefined"
+            :collapsed="isCollapsed(sectionKey(group))"
             :force-open="forceOpen"
             :unread-count="unreadTotal(group.channels)"
-            @toggle="$emit('toggle', `team-${group.team.id}`)"
+            @toggle="$emit('toggle', sectionKey(group))"
             @add="$emit('add', group.team.id)"
         >
             <ConversationListItem
@@ -53,7 +56,7 @@ const { container, onScroll } = useRestoredScroll(
             <ChatSidebarEmptyHint
                 v-if="group.channels.length === 0"
                 message="No channels yet."
-                action-label="Create one"
+                :action-label="canCreate ? 'Create one' : undefined"
                 @action="$emit('add', group.team.id)"
             />
         </ChatSidebarSection>

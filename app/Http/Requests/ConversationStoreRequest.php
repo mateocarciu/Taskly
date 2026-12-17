@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Conversation;
 use App\Rules\AccessibleTeam;
 use App\Rules\UsersBelongToTeam;
 use Closure;
@@ -12,6 +13,15 @@ use Illuminate\Validation\Validator;
 
 class ConversationStoreRequest extends FormRequest
 {
+    /**
+     * Determine if the user is authorized to make this request.
+     */
+    public function authorize(): bool
+    {
+        return $this->input('type') !== 'channel'
+            || ($this->user()?->can('createChannel', Conversation::class) ?? false);
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

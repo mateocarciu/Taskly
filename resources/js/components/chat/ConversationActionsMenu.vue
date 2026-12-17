@@ -15,12 +15,13 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { socketHeaders } from '@/composables/chat/useChatSocket';
+import { useConversationMute } from '@/composables/chat/conversation/useConversationMute';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { useSidebarStore } from '@/composables/chat/sidebar/useSidebarStore';
 import { leave } from '@/routes/conversations';
 import type { ChatConversation } from '@/types/chat';
 import { useForm } from '@inertiajs/vue3';
-import { LogOut, MoreVertical, UserPlus } from '@lucide/vue';
+import { Bell, BellOff, LogOut, MoreVertical, UserPlus } from '@lucide/vue';
 import { ref } from 'vue';
 import { toast } from 'vue-sonner';
 
@@ -28,22 +29,25 @@ const props = defineProps<{
     conversation: ChatConversation;
 }>();
 
-const { displayTitle, canAddMembers } = useConversationMeta(
+const { displayTitle, canAddMembers, canLeave } = useConversationMeta(
+    () => props.conversation,
+);
+const { isMuted, toggleMute, isProcessing } = useConversationMute(
     () => props.conversation,
 );
 
+const { removeConversation } = useSidebarStore();
+
 const isLeaveDialogOpen = ref(false);
 const isAddMembersOpen = ref(false);
-const leaveForm = useForm({});
 const actionsAnchor = ref<HTMLElement>();
-
-const { removeConversation } = useSidebarStore();
+const leaveForm = useForm({});
 
 const leaveConversation = () => {
     const title = displayTitle.value;
     const conversationId = props.conversation.id;
 
-    leaveForm.delete(leave.url(props.conversation.id), {
+    leaveForm.delete(leave.url(conversationId), {
         headers: socketHeaders(),
         onSuccess: () => {
             removeConversation(conversationId);
@@ -80,20 +84,28 @@ const leaveConversation = () => {
                 align="end"
                 class="w-52"
             >
-                <template v-if="canAddMembers">
-                    <DropdownMenuItem @select="isAddMembersOpen = true">
-                        <UserPlus class="size-4" />
-                        Add members
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                </template>
                 <DropdownMenuItem
-                    variant="destructive"
-                    @select="isLeaveDialogOpen = true"
+                    v-if="canAddMembers"
+                    @select="isAddMembersOpen = true"
                 >
-                    <LogOut class="size-4" />
-                    Leave conversation
+                    <UserPlus class="size-4" />
+                    Add members
                 </DropdownMenuItem>
+                <DropdownMenuItem :disabled="isProcessing" @select="toggleMute">
+                    <Bell v-if="isMuted" class="size-4" />
+                    <BellOff v-else class="size-4" />
+                    {{ isMuted ? 'Unmute conversation' : 'Mute conversation' }}
+                </DropdownMenuItem>
+                <template v-if="canLeave">
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                        variant="destructive"
+                        @select="isLeaveDialogOpen = true"
+                    >
+                        <LogOut class="size-4" />
+                        Leave conversation
+                    </DropdownMenuItem>
+                </template>
             </DropdownMenuContent>
         </DropdownMenu>
     </span>

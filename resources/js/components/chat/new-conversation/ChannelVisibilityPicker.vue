@@ -59,11 +59,13 @@ const options = [
     </div>
 
     <p
-        v-if="!isPrivate"
         class="flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground"
     >
         <Info class="mt-px size-3.5 shrink-0" />
-        <span>
+        <span v-if="isPrivate">
+            Owners and admins can always see private channels.
+        </span>
+        <span v-else>
             All members of
             <span class="font-medium text-foreground">{{
                 teamName || 'the team'

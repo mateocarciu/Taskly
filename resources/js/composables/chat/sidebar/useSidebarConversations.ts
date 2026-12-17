@@ -1,10 +1,14 @@
 import { useSidebarStore } from '@/composables/chat/sidebar/useSidebarStore';
 import { useUserChatSocket } from '@/composables/chat/useChatSocket';
+import { index as chatIndex } from '@/routes/chat';
 import type {
     ChatConversation,
     ConversationActivityPayload,
+    ConversationRemovedPayload,
 } from '@/types/chat';
-import { watch, type Ref } from 'vue';
+import { router } from '@inertiajs/vue3';
+import { computed, watch, type Ref } from 'vue';
+import { toast } from 'vue-sonner';
 
 /**
  * The sidebar lists (from the shared store), patched in place by realtime
@@ -15,7 +19,13 @@ export function useSidebarConversations(
     currentUserId: Ref<number | undefined>,
 ) {
     const store = useSidebarStore();
-    const { directMessages, channelGroups, isLoaded, findConversation } = store;
+    const {
+        directMessages,
+        channelGroups,
+        isLoaded,
+        unloadedDirectUnread,
+        findConversation,
+    } = store;
 
     const markLocallyRead = (conversationId: number) => {
         const conversation = findConversation(conversationId);
@@ -44,13 +54,15 @@ export function useSidebarConversations(
 
     // The open conversation never contributes to a badge.
     const unreadTotal = (conversations: ChatConversation[]): number =>
-        conversations.reduce(
-            (total, conversation) =>
-                conversation.id === activeConversationId()
-                    ? total
-                    : total + (conversation.unread_count ?? 0),
-            0,
+        store.sectionUnread(
+            conversations.filter(
+                (conversation) => conversation.id !== activeConversationId(),
+            ),
         );
+
+    const directUnreadTotal = computed(
+        () => unreadTotal(directMessages.value) + unloadedDirectUnread.value,
+    );
 
     /**
      * Apply a conversation activity to the sidebar.
@@ -114,13 +126,30 @@ export function useSidebarConversations(
         if (isSystem) void store.refreshConversation(conversation.id);
     };
 
-    useUserChatSocket(currentUserId, applyActivity);
+    const handleRemoval = ({ conversation_id }: ConversationRemovedPayload) => {
+        store.removeConversation(conversation_id);
+
+        if (activeConversationId() !== conversation_id) return;
+
+        router.visit(chatIndex(), {
+            replace: true,
+            onSuccess: () => {
+                toast.info('You were removed from this conversation.');
+            },
+        });
+    };
+
+    useUserChatSocket(currentUserId, {
+        onActivity: applyActivity,
+        onRemoved: handleRemoval,
+    });
 
     return {
         directMessages,
         channelGroups,
         markLocallyRead,
         unreadTotal,
+        directUnreadTotal,
         applyActivity,
     };
 }

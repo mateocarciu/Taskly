@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { ConversationMode } from '@/types/chat';
 import { conversationModes } from '@/components/chat/new-conversation/conversationForm';
+import { useChatPermissions } from '@/composables/chat/useChatPermissions';
+import { computed } from 'vue';
 
 defineProps<{
     modelValue: ConversationMode;
@@ -11,16 +13,25 @@ defineProps<{
 defineEmits<{
     select: [mode: ConversationMode];
 }>();
+
+const { canCreateChannels } = useChatPermissions();
+
+const modes = computed(() =>
+    canCreateChannels.value
+        ? conversationModes
+        : conversationModes.filter((mode) => mode.value !== 'channel'),
+);
 </script>
 
 <template>
     <div
         role="tablist"
         aria-label="Conversation type"
-        class="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1"
+        class="grid gap-1 rounded-lg bg-muted p-1"
+        :class="modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'"
     >
         <button
-            v-for="mode in conversationModes"
+            v-for="mode in modes"
             :key="mode.value"
             type="button"
             role="tab"

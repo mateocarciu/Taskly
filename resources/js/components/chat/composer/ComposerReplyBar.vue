@@ -5,7 +5,11 @@ import {
     TooltipContent,
     TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { attachmentSummary, stripChatFormatting } from '@/lib/chatText';
+import {
+    attachmentSummary,
+    authorName,
+    stripChatFormatting,
+} from '@/lib/chatText';
 import type { ChatMessage } from '@/types/chat';
 import { CornerUpLeft, X } from '@lucide/vue';
 import { computed } from 'vue';
@@ -43,7 +47,7 @@ const replySnippet = computed(() => {
             <span class="shrink-0 text-muted-foreground">
                 Replying to
                 <span class="font-semibold text-foreground">
-                    @{{ replyTo.user.name }}
+                    @{{ authorName(replyTo.user) }}
                 </span>
             </span>
             <span

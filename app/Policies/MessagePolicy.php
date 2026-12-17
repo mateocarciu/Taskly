@@ -16,9 +16,8 @@ class MessagePolicy
     }
 
     /**
-     * The author can delete their message. In groups and channels, conversation admins
-     * can also moderate other members' messages; direct conversations have no admin,
-     * so only the author can delete there.
+     * The author can delete their message. A group's admins moderate its messages, and
+     * owners and admins moderate every channel; direct conversations have no moderator.
      */
     public function delete(User $user, Message $message): bool
     {
@@ -30,14 +29,18 @@ class MessagePolicy
             return true;
         }
 
-        if ($message->conversation->type === 'direct') {
-            return false;
-        }
+        $conversation = $message->conversation;
 
-        return $message->conversation->participants()
-            ->where('user_id', $user->id)
-            ->where('role', 'admin')
-            ->exists();
+        return match ($conversation->type) {
+            'group' => $conversation->participants()
+                ->where('user_id', $user->id)
+                ->where('role', 'admin')
+                ->exists(),
+            'channel' => $user->isPrivileged() && $conversation->participants()
+                ->where('user_id', $user->id)
+                ->exists(),
+            default => false,
+        };
     }
 
     /**

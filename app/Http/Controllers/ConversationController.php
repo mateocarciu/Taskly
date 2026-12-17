@@ -7,6 +7,7 @@ use App\Http\Requests\ConversationStoreRequest;
 use App\Http\Resources\ConversationResource;
 use App\Http\Resources\MessageResource;
 use App\Models\Conversation;
+use App\Models\User;
 use App\Services\ChatService;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -62,8 +63,6 @@ class ConversationController extends Controller
         ConversationParticipantStoreRequest $request,
         Conversation $conversation
     ): JsonResponse|RedirectResponse {
-        $this->authorize('addParticipant', $conversation);
-
         $updated = $this->chatService->addParticipants(
             $conversation,
             $request->validated('user_ids'),
@@ -88,6 +87,19 @@ class ConversationController extends Controller
         }
 
         return to_route('chat.index');
+    }
+
+    public function removeParticipant(Request $request, Conversation $conversation, User $member): HttpResponse|RedirectResponse
+    {
+        $this->authorize('removeParticipant', [$conversation, $member]);
+
+        $this->chatService->removeParticipant($conversation, $member, $request->user());
+
+        if ($this->wantsPlainJson($request)) {
+            return response()->noContent();
+        }
+
+        return back();
     }
 
     /**

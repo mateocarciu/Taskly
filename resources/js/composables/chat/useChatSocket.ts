@@ -1,9 +1,9 @@
 import type {
-    ActivityListener,
     ChatMessage,
     ConversationSocketHandlers,
     PusherStateChange,
     ReactionGroup,
+    UserChannelHandlers,
     UserChannelSubscription,
 } from '@/types/chat';
 import { onMounted, onUnmounted, watch, type Ref } from 'vue';
@@ -115,10 +115,11 @@ export function useConversationSocket(
 const userChannels = new Map<number, UserChannelSubscription>();
 
 const USER_ACTIVITY_EVENT = '.conversation.updated';
+const USER_REMOVED_EVENT = '.conversation.removed';
 
 const subscribeToUserChannel = (
     userId: number,
-    listener: ActivityListener,
+    handlers: UserChannelHandlers,
 ): (() => void) | null => {
     if (typeof window === 'undefined' || !window.Echo) return null;
 
@@ -140,7 +141,8 @@ const subscribeToUserChannel = (
 
     const current = subscription;
     current.subscribers += 1;
-    current.channel.listen(USER_ACTIVITY_EVENT, listener);
+    current.channel.listen(USER_ACTIVITY_EVENT, handlers.onActivity);
+    current.channel.listen(USER_REMOVED_EVENT, handlers.onRemoved);
 
     let unsubscribed = false;
 
@@ -148,7 +150,8 @@ const subscribeToUserChannel = (
         if (unsubscribed) return;
         unsubscribed = true;
 
-        current.channel.stopListening(USER_ACTIVITY_EVENT, listener);
+        current.channel.stopListening(USER_ACTIVITY_EVENT, handlers.onActivity);
+        current.channel.stopListening(USER_REMOVED_EVENT, handlers.onRemoved);
         current.subscribers -= 1;
 
         if (current.subscribers > 0) return;
@@ -170,16 +173,19 @@ const subscribeToUserChannel = (
 
 export function useUserChatSocket(
     userId: Ref<number | undefined>,
-    onActivity: ActivityListener,
+    handlers: UserChannelHandlers,
 ) {
     let unsubscribe: (() => void) | null = null;
 
-    // A dedicated function per instance, so unsubscribing removes only this listener.
-    const listener: ActivityListener = (payload) => onActivity(payload);
+    // Dedicated functions per instance, so unsubscribing removes only these listeners.
+    const listeners: UserChannelHandlers = {
+        onActivity: (payload) => handlers.onActivity(payload),
+        onRemoved: (payload) => handlers.onRemoved(payload),
+    };
 
     const subscribe = (id: number | undefined) => {
         unsubscribe?.();
-        unsubscribe = id ? subscribeToUserChannel(id, listener) : null;
+        unsubscribe = id ? subscribeToUserChannel(id, listeners) : null;
     };
 
     watch(userId, (nextId, previousId) => {

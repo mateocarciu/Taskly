@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useInitials } from '@/composables/useInitials';
-import { stripChatFormatting } from '@/lib/chatText';
+import { authorName, stripChatFormatting } from '@/lib/chatText';
 import type { ReplyReference } from '@/types/chat';
-import { Paperclip } from '@lucide/vue';
+import { Paperclip, UserX } from '@lucide/vue';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -17,6 +17,7 @@ const emit = defineEmits<{
 const { getInitials } = useInitials();
 
 const replySnippet = computed(() => stripChatFormatting(props.replyTo.body));
+const replyAuthor = computed(() => authorName(props.replyTo.user));
 </script>
 
 <template>
@@ -29,16 +30,23 @@ const replySnippet = computed(() => stripChatFormatting(props.replyTo.body));
             class="flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left transition-colors outline-none hover:bg-accent/70 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             @click="emit('jump', replyTo.id)"
         >
-            <template v-if="!replyTo.deleted && replyTo.user">
+            <template v-if="!replyTo.deleted">
                 <Avatar class="size-4 shrink-0">
                     <AvatarFallback
+                        v-if="!replyTo.user"
+                        class="bg-muted text-muted-foreground"
+                    >
+                        <UserX class="size-2.5" />
+                    </AvatarFallback>
+                    <AvatarFallback
+                        v-else
                         class="bg-primary/15 text-[8px] font-bold text-primary"
                     >
-                        {{ getInitials(replyTo.user.name) }}
+                        {{ getInitials(replyAuthor) }}
                     </AvatarFallback>
                 </Avatar>
                 <span class="shrink-0 font-semibold text-foreground/85">
-                    @{{ replyTo.user.name }}
+                    @{{ replyAuthor }}
                 </span>
             </template>
             <span

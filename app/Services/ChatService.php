@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Events\ConversationParticipantRemoved;
 use App\Events\ConversationUpdated;
 use App\Events\MessageDeleted;
 use App\Events\MessageSent;
@@ -16,6 +17,7 @@ use App\Support\LikePattern;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Collection;
@@ -24,7 +26,10 @@ use Illuminate\Support\Facades\Storage;
 
 class ChatService
 {
-    public function __construct(private readonly AttachmentService $attachmentService) {}
+    public function __construct(
+        private readonly AttachmentService $attachmentService,
+        private readonly ChannelMembershipService $channelMembership,
+    ) {}
 
     public const MESSAGES_PER_PAGE = 30;
 
@@ -89,16 +94,47 @@ class ChatService
             ])
             ->withCount([
                 'participants',
-                // Compare against the user's own pivot row, already joined by the relation.
-                'messages as unread_count' => fn (Builder $query) => $query
-                    ->where('messages.user_id', '!=', $user->id)
-                    ->where('messages.type', '!=', 'system')
-                    ->whereColumn(
-                        'messages.id',
-                        '>',
-                        DB::raw('COALESCE(conversation_participants.last_read_message_id, 0)')
-                    ),
+                'messages as unread_count' => fn (Builder $query) => $this->whereUnreadBy($query, $user),
             ]);
+    }
+
+    /**
+     * Unread messages across the user's direct messages and groups, muted ones aside.
+     * The sidebar pages through them, so it cannot add up the rows it has not loaded.
+     */
+    public function countUnreadDirectMessages(User $user): int
+    {
+        $query = Message::query()
+            ->join('conversation_participants', fn (JoinClause $join) => $join
+                ->on('conversation_participants.conversation_id', '=', 'messages.conversation_id')
+                ->where('conversation_participants.user_id', $user->id)
+                ->where('conversation_participants.is_muted', false))
+            ->join('conversations', 'conversations.id', '=', 'messages.conversation_id')
+            ->whereIn('conversations.type', ['direct', 'group']);
+
+        return $this->whereUnreadBy($query, $user)->count();
+    }
+
+    /**
+     * Messages from others, system ones aside, past the user's read marker. The user's
+     * conversation_participants row must already be joined.
+     *
+     * @param  Builder<Message>  $query
+     * @return Builder<Message>
+     */
+    private function whereUnreadBy(Builder $query, User $user): Builder
+    {
+        return $query
+            // A deleted author's messages have no user_id, and still count.
+            ->where(fn (Builder $query) => $query
+                ->whereNull('messages.user_id')
+                ->orWhere('messages.user_id', '!=', $user->id))
+            ->where('messages.type', '!=', 'system')
+            ->whereColumn(
+                'messages.id',
+                '>',
+                DB::raw('COALESCE(conversation_participants.last_read_message_id, 0)')
+            );
     }
 
     /**
@@ -196,22 +232,11 @@ class ChatService
                 'created_by' => $creator->id,
             ]);
 
-            $memberIds = collect($data['user_ids'] ?? []);
+            $chosenIds = collect($data['user_ids'] ?? []);
 
-            if ($type === 'channel' && ! $isPrivate && $conversation->team_id) {
-                $memberIds = $memberIds->concat(User::inTeam($conversation->team_id)->pluck('id'));
-            }
-
-            $conversation->participants()->createMany([
-                ['user_id' => $creator->id, 'role' => 'admin'],
-                ...$memberIds
-                    ->map(fn ($id) => (int) $id)
-                    ->unique()
-                    ->reject(fn (int $id) => $id === $creator->id)
-                    ->map(fn (int $id) => ['user_id' => $id, 'role' => 'member'])
-                    ->values()
-                    ->all(),
-            ]);
+            $conversation->participants()->createMany($type === 'channel'
+                ? $this->channelMembership->initialMembers($conversation, $creator, $chosenIds)
+                : $this->groupMembers($creator, $chosenIds));
 
             $label = $type === 'channel' ? "#{$conversation->name}" : $conversation->name;
 
@@ -222,6 +247,26 @@ class ChatService
         $this->broadcastConversationUpdated($conversation->id, $systemMessage, 'created');
 
         return $conversation->loadForDisplay();
+    }
+
+    /**
+     * The creator of a group is its admin.
+     *
+     * @param  Collection<int, mixed>  $chosenIds
+     * @return list<array{user_id: int, role: string}>
+     */
+    private function groupMembers(User $creator, Collection $chosenIds): array
+    {
+        return [
+            ['user_id' => $creator->id, 'role' => 'admin'],
+            ...$chosenIds
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->reject(fn (int $id) => $id === $creator->id)
+                ->map(fn (int $id) => ['user_id' => $id, 'role' => 'member'])
+                ->values()
+                ->all(),
+        ];
     }
 
     /**
@@ -308,12 +353,41 @@ class ChatService
     }
 
     /**
-     * Make sure a group or channel that still has participants keeps an admin: when the
-     * last one is gone, the earliest-joined remaining participant is promoted.
+     * Muting only quiets the conversation for this user: its unread count stops drawing
+     * attention in their sidebar.
+     */
+    public function setMuted(Conversation $conversation, User $user, bool $muted): void
+    {
+        $conversation->participants()
+            ->where('user_id', $user->id)
+            ->update(['is_muted' => $muted]);
+    }
+
+    /**
+     * Announces the removal to the remaining members, and tells the removed user's open
+     * pages to drop the conversation.
+     */
+    public function removeParticipant(Conversation $conversation, User $member, User $actor): void
+    {
+        $systemMessage = DB::transaction(function () use ($conversation, $member, $actor): Message {
+            $conversation->participants()->where('user_id', $member->id)->delete();
+
+            return $this->createSystemMessage($conversation, $actor, "{$actor->name} removed {$member->name} from the conversation.");
+        });
+
+        broadcast(new ConversationParticipantRemoved($conversation->id, $member->id));
+        broadcast(new MessageSent($systemMessage))->toOthers();
+        $this->broadcastConversationUpdated($conversation->id, $systemMessage, 'created');
+    }
+
+    /**
+     * Make sure a group that still has participants keeps an admin: when the last one is
+     * gone, the earliest-joined remaining participant is promoted. Channels have no admins
+     * of their own (see ChannelMembershipService).
      */
     public function ensureAdmin(Conversation $conversation): void
     {
-        if ($conversation->type === 'direct') {
+        if ($conversation->type !== 'group') {
             return;
         }
 

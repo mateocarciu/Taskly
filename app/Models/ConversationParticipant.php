@@ -18,6 +18,7 @@ class ConversationParticipant extends Model
         'role',
         'last_read_message_id',
         'is_muted',
+        'joined_via_role',
         'joined_at',
     ];
 
@@ -30,6 +31,7 @@ class ConversationParticipant extends Model
     {
         return [
             'is_muted' => 'boolean',
+            'joined_via_role' => 'boolean',
             'joined_at' => 'datetime',
         ];
     }

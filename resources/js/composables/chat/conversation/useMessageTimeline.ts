@@ -16,7 +16,7 @@ export function shouldGroupWith(
     if (!previous) return false;
     if (previous.type === 'system' || current.type === 'system') return false;
     if (previous.deleted_at || current.reply_to) return false;
-    if (previous.user?.id !== current.user?.id) return false;
+    if (!current.user || previous.user?.id !== current.user.id) return false;
     if (!isSameCalendarDay(previous.created_at, current.created_at)) {
         return false;
     }

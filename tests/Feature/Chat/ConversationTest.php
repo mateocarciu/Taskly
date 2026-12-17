@@ -1,5 +1,6 @@
 <?php
 
+use App\Events\ConversationParticipantRemoved;
 use App\Events\ConversationUpdated;
 use App\Events\MessageSent;
 use App\Models\Attachment;
@@ -46,6 +47,7 @@ test('non participants are forbidden', function (string $method, string $route, 
     'mark as read' => ['postJson', 'conversations.read', []],
     'list members' => ['getJson', 'conversations.participants.index', []],
     'sidebar row' => ['getJson', 'conversations.show', []],
+    'mute' => ['putJson', 'conversations.mute', ['muted' => true]],
 ]);
 
 describe('index', function () {
@@ -190,6 +192,39 @@ describe('sidebar', function () {
 
         expect($this->group->fresh()->last_activity_at->equalTo($latest->created_at))->toBeTrue();
     });
+
+    test('totals the unread direct messages and groups, muted conversations, channels and read ones aside', function () {
+        $direct = $this->chat->findOrCreateDirect($this->user, $this->colleague);
+        $read = conversationMessage($direct, $this->colleague, 'Read');
+        $this->chat->markAsRead($direct, $this->user, $read->id);
+        conversationMessage($direct, $this->colleague, 'Unread');
+        conversationMessage($direct, $this->user, 'Own');
+        conversationMessage($direct, $this->colleague, 'Deleted')->delete();
+        conversationMessage($this->group, $this->colleague, 'Group', ['type' => 'system']);
+        conversationMessage($this->group, $this->colleague, 'Group');
+        conversationMessage($this->group, $this->colleague, 'Group again');
+
+        $muted = $this->chat->findOrCreateDirect($this->user, conversationTeamMember($this->team));
+        conversationMessage($muted, $muted->users()->whereKeyNot($this->user->id)->first(), 'Muted');
+        $this->chat->setMuted($muted, $this->user, true);
+
+        $channel = conversationChannel($this->team, 'Random', $this->user);
+        conversationMessage($channel, $this->colleague, 'Channel');
+
+        $this->actingAs($this->user)
+            ->getJson(route('conversations.direct.unread'))
+            ->assertOk()
+            ->assertExactJson(['unread_total' => 3]);
+
+        $this->actingAs($this->colleague)
+            ->getJson(route('conversations.direct.unread'))
+            ->assertOk()
+            ->assertExactJson(['unread_total' => 1]);
+    });
+
+    test('the unread total requires authentication', function () {
+        $this->getJson(route('conversations.direct.unread'))->assertUnauthorized();
+    });
 });
 
 describe('participant preview', function () {
@@ -250,16 +285,17 @@ describe('members', function () {
 
 describe('users to add', function () {
     test('offers only people who can still join a channel', function () {
-        $channel = conversationChannel($this->team, 'Ops', $this->user, private: true);
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $channel = conversationChannel($this->team, 'Ops', $admin, private: true);
         $teammate = conversationTeamMember($this->team);
 
-        $ids = collect($this->actingAs($this->user)
+        $ids = collect($this->actingAs($admin)
             ->getJson(route('users.index', ['conversation_id' => $channel->id]))
             ->assertOk()
             ->json('data'))->pluck('id');
 
-        expect($ids)->toContain($this->colleague->id, $teammate->id)
-            ->not->toContain($this->user->id, $this->outsider->id);
+        expect($ids)->toContain($this->user->id, $this->colleague->id, $teammate->id)
+            ->not->toContain($admin->id, $this->outsider->id);
     });
 
     test('leaves out the participants of a group, whatever their team', function () {
@@ -369,15 +405,42 @@ describe('store', function () {
         'direct with yourself' => [fn () => ['type' => 'direct', 'user_ids' => [$this->user->id]], 'user_ids.0'],
         'direct with more than one colleague' => [fn () => ['type' => 'direct', 'user_ids' => [$this->colleague->id, $this->outsider->id]], 'user_ids'],
         'group without a name' => [fn () => ['type' => 'group', 'user_ids' => [$this->colleague->id]], 'name'],
-        'channel in a team the user cannot access' => [fn () => ['type' => 'channel', 'name' => 'secret', 'team_id' => $this->otherTeam->id], 'team_id'],
-        'channel members outside the channel team' => [fn () => [
-            'type' => 'channel',
-            'name' => 'leads',
-            'team_id' => $this->team->id,
-            'is_private' => true,
-            'user_ids' => [$this->colleague->id, $this->outsider->id],
-        ], 'user_ids'],
     ]);
+
+    test('only owners and admins create channels', function (string $role, int $status) {
+        $creator = conversationTeamMember($this->team, ['role' => $role]);
+
+        $this->actingAs($creator)
+            ->postJson(route('conversations.store'), [
+                'type' => 'channel',
+                'name' => 'ideas',
+                'team_id' => $this->team->id,
+                'is_private' => true,
+                'user_ids' => [$this->colleague->id],
+            ])
+            ->assertStatus($status);
+    })->with([
+        'owner' => ['owner', 201],
+        'admin' => ['admin', 201],
+        'member' => ['member', 403],
+    ]);
+
+    test('rejects private channel members from outside its team', function () {
+        $count = Conversation::count();
+
+        $this->actingAs(conversationTeamMember($this->team, ['role' => 'admin']))
+            ->postJson(route('conversations.store'), [
+                'type' => 'channel',
+                'name' => 'leads',
+                'team_id' => $this->team->id,
+                'is_private' => true,
+                'user_ids' => [$this->colleague->id, $this->outsider->id],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('user_ids');
+
+        expect(Conversation::count())->toBe($count);
+    });
 
     test('creates a group conversation with members from any team', function () {
         $response = $this->actingAs($this->user)
@@ -408,9 +471,10 @@ describe('store', function () {
     });
 
     test('a private channel accepts anyone the user picker offers for its team, admins of other teams included', function () {
+        $creator = conversationTeamMember($this->team, ['role' => 'admin']);
         $admin = conversationTeamMember($this->otherTeam, ['role' => 'admin']);
 
-        $offeredIds = collect($this->actingAs($this->user)
+        $offeredIds = collect($this->actingAs($creator)
             ->getJson(route('users.index', ['team_id' => $this->team->id, 'exclude_self' => 1]))
             ->assertOk()
             ->json('data'))->pluck('id');
@@ -426,13 +490,15 @@ describe('store', function () {
         ])->assertCreated();
 
         expect(Conversation::findOrFail($channel->json('id'))->participants()->pluck('user_id'))
-            ->toContain($this->user->id, ...$offeredIds->all());
+            ->toContain($creator->id, ...$offeredIds->all());
     });
 
-    test('public channels include every team member, private channels only the selected ones', function () {
+    test('public channels include every team member, private channels the selected ones and every owner and admin', function () {
+        $creator = conversationTeamMember($this->team, ['role' => 'admin']);
+        $foreignAdmin = conversationTeamMember($this->otherTeam, ['role' => 'admin']);
         $third = conversationTeamMember($this->team);
 
-        $public = $this->actingAs($this->user)
+        $public = $this->actingAs($creator)
             ->postJson(route('conversations.store'), [
                 'type' => 'channel',
                 'name' => '#Product Updates',
@@ -444,10 +510,10 @@ describe('store', function () {
             ->assertJsonPath('is_private', false);
 
         expect(Conversation::findOrFail($public->json('id'))->participants()->pluck('user_id'))
-            ->toContain($this->user->id, $this->colleague->id)
+            ->toContain($creator->id, $this->user->id, $this->colleague->id, $foreignAdmin->id)
             ->not->toContain($this->outsider->id);
 
-        $private = $this->actingAs($this->user)
+        $private = $this->actingAs($creator)
             ->postJson(route('conversations.store'), [
                 'type' => 'channel',
                 'name' => 'leads',
@@ -457,10 +523,16 @@ describe('store', function () {
             ])
             ->assertCreated();
 
-        expect(Conversation::findOrFail($private->json('id'))->participants()->pluck('user_id'))
-            ->toHaveCount(2)
-            ->toContain($this->user->id, $this->colleague->id)
-            ->not->toContain($third->id);
+        $privateChannel = Conversation::findOrFail($private->json('id'));
+
+        expect($privateChannel->participants()->pluck('user_id'))
+            ->toHaveCount(3)
+            ->toContain($creator->id, $this->colleague->id, $foreignAdmin->id)
+            ->not->toContain($third->id)
+            ->and(participantFor($privateChannel, $creator)->joined_via_role)->toBeFalse()
+            ->and(participantFor($privateChannel, $foreignAdmin)->joined_via_role)->toBeTrue()
+            ->and(participantFor($privateChannel, $creator)->role)->toBe('admin')
+            ->and(participantFor($privateChannel, $this->colleague)->role)->toBe('member');
     });
 });
 
@@ -478,9 +550,10 @@ describe('participants', function () {
     });
 
     test('cannot add users from another team to a channel', function () {
-        $channel = conversationChannel($this->team, 'ops', $this->user, private: true);
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $channel = conversationChannel($this->team, 'ops', $admin, private: true);
 
-        $this->actingAs($this->user)
+        $this->actingAs($admin)
             ->postJson(route('conversations.participants.store', $channel), ['user_ids' => [$this->outsider->id]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('user_ids');
@@ -520,6 +593,254 @@ describe('leave', function () {
     });
 });
 
+describe('remove participant', function () {
+    test('an admin removes a member, who is told and loses access', function () {
+        Event::fake([ConversationParticipantRemoved::class, MessageSent::class, ConversationUpdated::class]);
+
+        $this->actingAs($this->user)
+            ->from(route('chat.show', $this->group))
+            ->delete(route('conversations.participants.destroy', [$this->group, $this->colleague]))
+            ->assertRedirect(route('chat.show', $this->group));
+
+        expect(participantFor($this->group, $this->colleague))->toBeNull()
+            ->and($this->group->messages()->where('type', 'system')->latest('id')->first()->body)
+            ->toBe("{$this->user->name} removed {$this->colleague->name} from the conversation.");
+
+        Event::assertDispatched(ConversationParticipantRemoved::class, fn (ConversationParticipantRemoved $event) => $event->conversationId === $this->group->id
+            && $event->userId === $this->colleague->id);
+        Event::assertDispatched(ConversationUpdated::class, fn (ConversationUpdated $event) => $event->recipientIds === [$this->user->id]);
+
+        $this->actingAs($this->colleague)
+            ->get(route('chat.show', $this->group))
+            ->assertForbidden();
+    });
+
+    test('an owner or admin removes a member from a private channel, with no content for json requests', function () {
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $channel = conversationChannel($this->team, 'ops', $admin, private: true);
+        $this->chat->addParticipants($channel, [$this->colleague->id], $admin);
+
+        $this->actingAs($admin)
+            ->deleteJson(route('conversations.participants.destroy', [$channel, $this->colleague]))
+            ->assertNoContent();
+
+        expect(participantFor($channel, $this->colleague))->toBeNull();
+    });
+
+    test('only an admin can remove, and only a member other than themselves', function (Closure $setup) {
+        [$actor, $conversation, $member] = $setup->call($this);
+
+        $this->actingAs($actor)
+            ->delete(route('conversations.participants.destroy', [$conversation, $member]))
+            ->assertForbidden();
+    })->with([
+        'a member removing someone' => [function () {
+            $third = conversationTeamMember($this->team);
+            $this->chat->addParticipants($this->group, [$third->id], $this->user);
+
+            return [$this->colleague, $this->group, $third];
+        }],
+        'an admin removing themselves' => [fn () => [$this->user, $this->group, $this->user]],
+        'an admin removing another admin' => [function () {
+            participantFor($this->group, $this->colleague)->update(['role' => 'admin']);
+
+            return [$this->user, $this->group, $this->colleague];
+        }],
+        'someone who is not a participant' => [fn () => [$this->user, $this->group, $this->outsider]],
+        'a direct conversation' => [fn () => [
+            $this->user,
+            $this->chat->findOrCreateDirect($this->user, $this->colleague),
+            $this->colleague,
+        ]],
+        'an outsider' => [fn () => [$this->outsider, $this->group, $this->colleague]],
+        'a member of a private channel, even its creator' => [function () {
+            $channel = conversationChannel($this->team, 'ops', conversationTeamMember($this->team, ['role' => 'admin']), private: true);
+            participantFor($channel, $channel->creator)->delete();
+            $this->chat->addParticipants($channel, [$this->user->id, $this->colleague->id], User::where('role', 'admin')->first());
+            $channel->update(['created_by' => $this->user->id]);
+
+            return [$this->user, $channel, $this->colleague];
+        }],
+        'an admin removing another admin from a private channel' => [function () {
+            $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+            $other = conversationTeamMember($this->team, ['role' => 'owner']);
+
+            return [$admin, conversationChannel($this->team, 'ops', $admin, private: true), $other];
+        }],
+        'an admin removing someone from a public channel' => [function () {
+            $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+
+            return [$admin, conversationChannel($this->team, 'news', $admin), $this->colleague];
+        }],
+    ]);
+});
+
+describe('deleted authors', function () {
+    test('deleting an account keeps its messages, attachments and quotes, without an author', function () {
+        Storage::fake('local');
+
+        $message = $this->chat->sendMessage($this->group, [
+            'body' => 'Specs attached',
+            'attachments' => [UploadedFile::fake()->create('spec.pdf', 10, 'application/pdf')],
+        ], $this->colleague);
+        $reply = $this->chat->sendMessage($this->group, ['body' => 'Thanks', 'parent_id' => $message->id], $this->user);
+        participantFor($this->group, $this->user)->update(['last_read_message_id' => $message->id - 1]);
+
+        app(UserService::class)->delete($this->colleague);
+
+        expect(Message::find($message->id)?->user_id)->toBeNull()
+            ->and(Attachment::query()->where('attachable_id', $message->id)->value('user_id'))->toBeNull();
+
+        $messages = collect($this->actingAs($this->user)
+            ->getJson(route('conversations.messages.index', $this->group))
+            ->assertOk()
+            ->json('data'))->keyBy('id');
+
+        expect($messages[$message->id]['user'])->toBeNull()
+            ->and($messages[$message->id]['body'])->toBe('Specs attached')
+            ->and($messages[$message->id]['attachments'])->toHaveCount(1)
+            ->and($messages[$reply->id]['reply_to']['user'])->toBeNull();
+
+        $this->actingAs($this->user)
+            ->getJson(route('conversations.show', $this->group))
+            ->assertJsonPath('unread_count', 1);
+    });
+});
+
+describe('mute', function () {
+    test('a participant mutes and unmutes a conversation for themselves only', function () {
+        $this->actingAs($this->user)
+            ->putJson(route('conversations.mute', $this->group), ['muted' => true])
+            ->assertNoContent();
+
+        expect(participantFor($this->group, $this->user)->is_muted)->toBeTrue()
+            ->and(participantFor($this->group, $this->colleague)->is_muted)->toBeFalse();
+
+        $this->actingAs($this->user)
+            ->getJson(route('conversations.show', $this->group))
+            ->assertJsonPath('is_muted', true);
+
+        $this->actingAs($this->user)
+            ->putJson(route('conversations.mute', $this->group), ['muted' => false])
+            ->assertNoContent();
+
+        expect(participantFor($this->group, $this->user)->is_muted)->toBeFalse();
+    });
+
+    test('requires a boolean', function () {
+        $this->actingAs($this->user)
+            ->putJson(route('conversations.mute', $this->group), [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('muted');
+    });
+});
+
+describe('channel rules', function () {
+    test('owners and admins manage private channels, members cannot', function () {
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $channel = conversationChannel($this->team, 'ops', $admin, private: true);
+        $this->chat->addParticipants($channel, [$this->user->id], $admin);
+
+        $this->actingAs($this->user)
+            ->postJson(route('conversations.participants.store', $channel), ['user_ids' => [$this->colleague->id]])
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->postJson(route('conversations.participants.store', $channel), ['user_ids' => [$this->colleague->id]])
+            ->assertOk();
+
+        expect(participantFor($channel, $this->colleague))->not->toBeNull();
+    });
+
+    test('nobody adds members to a public channel, whose members are its team', function () {
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $channel = conversationChannel($this->team, 'news', $admin);
+
+        $this->actingAs($admin)
+            ->postJson(route('conversations.participants.store', $channel), ['user_ids' => [$this->outsider->id]])
+            ->assertForbidden();
+    });
+
+    test('only members leave a private channel; nobody leaves a public one', function (Closure $setup, int $status) {
+        [$actor, $channel] = $setup->call($this);
+
+        $this->actingAs($actor)
+            ->deleteJson(route('conversations.leave', $channel))
+            ->assertStatus($status);
+    })->with([
+        'a member of a private channel' => [function () {
+            $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+            $channel = conversationChannel($this->team, 'ops', $admin, private: true);
+            $this->chat->addParticipants($channel, [$this->user->id], $admin);
+
+            return [$this->user, $channel];
+        }, 204],
+        'an admin of a private channel' => [function () {
+            $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+
+            return [$admin, conversationChannel($this->team, 'ops', $admin, private: true)];
+        }, 403],
+        'a member of a public channel' => [fn () => [
+            $this->user,
+            conversationChannel($this->team, 'news', conversationTeamMember($this->team, ['role' => 'admin'])),
+        ], 403],
+    ]);
+
+    test('owners and admins moderate every channel, whatever its creator', function () {
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $creator = conversationTeamMember($this->team, ['role' => 'owner']);
+        $channel = conversationChannel($this->team, 'news', $creator);
+        $message = conversationMessage($channel, $this->colleague, 'Spam');
+
+        $this->actingAs($this->user)
+            ->deleteJson(route('conversations.messages.destroy', [$channel, $message]))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->deleteJson(route('conversations.messages.destroy', [$channel, $message]))
+            ->assertSuccessful();
+    });
+
+    test('a promoted user joins every channel, and leaves the private ones they only saw as admin once demoted', function () {
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $public = conversationChannel($this->team, 'news', $admin);
+        $hidden = conversationChannel($this->team, 'leads', $admin, private: true);
+        $invited = conversationChannel($this->team, 'ops', $admin, private: true);
+        $foreign = conversationChannel($this->otherTeam, 'foreign', $admin, private: true);
+        $this->chat->addParticipants($invited, [$this->user->id], $admin);
+
+        app(TeamService::class)->promoteToAdmin($this->user);
+
+        foreach ([$public, $hidden, $invited, $foreign] as $channel) {
+            expect(participantFor($channel, $this->user)?->role)->toBe('admin');
+        }
+
+        app(TeamService::class)->demoteToMember($this->user);
+
+        expect(participantFor($public, $this->user)?->role)->toBe('member')
+            ->and(participantFor($invited, $this->user)?->role)->toBe('member')
+            ->and(participantFor($hidden, $this->user))->toBeNull()
+            ->and(participantFor($foreign, $this->user))->toBeNull();
+    });
+
+    test('a new admin and a new owner join every channel', function () {
+        $admin = conversationTeamMember($this->team, ['role' => 'admin']);
+        $hidden = conversationChannel($this->team, 'leads', $admin, private: true);
+        $owner = User::factory()->create(['role' => 'owner']);
+
+        $created = app(UserService::class)->create([
+            'name' => 'Ada',
+            'email' => 'ada@example.com',
+            'password' => 'password',
+            'role' => 'admin',
+        ], $owner);
+        app(UserService::class)->transferOwnership($owner, $this->colleague->id);
+
+        expect(participantFor($hidden, $created)?->joined_via_role)->toBeTrue()
+            ->and(participantFor($hidden, $this->colleague)?->role)->toBe('admin');
+    });
+});
+
 describe('creator deletion', function () {
     test('conversations survive the deletion of their creator', function () {
         $this->user->delete();
@@ -537,12 +858,13 @@ describe('creator deletion', function () {
     });
 
     test('the creator loses admin rights once they leave', function () {
-        $channel = conversationChannel($this->team, 'ops', $this->user, private: true);
+        $third = conversationTeamMember($this->team);
+        $this->chat->addParticipants($this->group, [$third->id], $this->user);
 
-        $this->chat->leaveConversation($channel, $this->user);
+        $this->chat->leaveConversation($this->group, $this->user);
 
         $this->actingAs($this->user)
-            ->postJson(route('conversations.participants.store', $channel), ['user_ids' => [$this->colleague->id]])
+            ->delete(route('conversations.participants.destroy', [$this->group, $third]))
             ->assertForbidden();
     });
 });
@@ -633,7 +955,7 @@ describe('read status', function () {
 });
 
 describe('team integration', function () {
-    test('creating a team creates a general channel with the creator as admin', function () {
+    test('creating a team creates a public general channel, where the creator has no special rights', function () {
         $creator = User::factory()->create(['role' => 'member']);
 
         $team = app(TeamService::class)->create('Marketing', $creator);
@@ -646,7 +968,7 @@ describe('team integration', function () {
 
         expect($channel)->not->toBeNull()
             ->and($channel->is_private)->toBeFalse()
-            ->and(participantFor($channel, $creator)?->role)->toBe('admin');
+            ->and(participantFor($channel, $creator)?->role)->toBe('member');
     });
 
     test('joining a team adds the member to its public channels only', function () {
@@ -783,13 +1105,13 @@ describe('admin succession', function () {
         expect($direct->participants()->where('role', 'admin')->exists())->toBeFalse();
     });
 
-    test('removing the channel admin from the team promotes another participant', function () {
+    test('channels never promote anyone: their rights come from the instance role', function () {
         $channel = conversationChannel($this->team, 'announcements', $this->colleague);
 
         app(TeamService::class)->removeMember($this->team, $this->colleague);
 
         expect(participantFor($channel, $this->colleague))->toBeNull()
-            ->and(participantFor($channel, $this->user)->role)->toBe('admin');
+            ->and($channel->participants()->where('role', 'admin')->exists())->toBeFalse();
     });
 
     test('deleting a user promotes a new admin in their conversations', function (Closure $delete) {

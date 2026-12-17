@@ -12,13 +12,16 @@ Route::middleware(['auth', 'verified', 'hasTeam'])->group(function () {
         Route::get('chat/{conversation}', 'show')->name('chat.show');
         Route::post('conversations', 'store')->name('conversations.store');
         Route::post('conversations/{conversation}/participants', 'addParticipants')->name('conversations.participants.store');
+        Route::delete('conversations/{conversation}/participants/{member}', 'removeParticipant')->name('conversations.participants.destroy');
         Route::delete('conversations/{conversation}/leave', 'leave')->name('conversations.leave');
     });
 
     Route::controller(ApiConversationController::class)->group(function () {
         Route::get('conversations/direct', 'direct')->name('conversations.direct');
+        Route::get('conversations/direct/unread', 'directUnread')->name('conversations.direct.unread');
         Route::get('conversations/channels', 'channels')->name('conversations.channels');
         Route::get('conversations/{conversation}', 'show')->whereNumber('conversation')->name('conversations.show');
+        Route::put('conversations/{conversation}/mute', 'mute')->name('conversations.mute');
     });
 
     Route::get('conversations/{conversation}/participants', [ConversationParticipantController::class, 'index'])

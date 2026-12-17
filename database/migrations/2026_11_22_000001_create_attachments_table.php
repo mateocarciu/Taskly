@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('attachments', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->morphs('attachable'); // attachable_type + attachable_id (unsignedBigInteger) + composite index
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('path');
             $table->string('filename');
             $table->string('mime_type');

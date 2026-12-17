@@ -25,7 +25,7 @@ return new class extends Migration
         Schema::create('messages', function (Blueprint $table) {
             $table->id();
             $table->foreignId('conversation_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('parent_id')->nullable()->constrained('messages')->nullOnDelete();
             $table->text('body');
             $table->enum('type', ['text', 'system', 'file'])->default('text');
@@ -45,6 +45,7 @@ return new class extends Migration
             // No FK to messages, to avoid a circular dependency (SQLite compatible)
             $table->unsignedBigInteger('last_read_message_id')->nullable();
             $table->boolean('is_muted')->default(false);
+            $table->boolean('joined_via_role')->default(false);
             $table->timestamp('joined_at')->useCurrent();
             $table->timestamps();
 

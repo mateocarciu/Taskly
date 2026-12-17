@@ -9,6 +9,7 @@ import {
     formatChatFullDateTime,
     formatShortTime,
 } from '@/composables/useDateFormatter';
+import { authorName } from '@/lib/chatText';
 import type { ChatMessage } from '@/types/chat';
 import { computed } from 'vue';
 
@@ -29,7 +30,10 @@ const fullDateTime = computed(() =>
 
 <template>
     <div v-if="!grouped" class="shrink-0 pt-0.5">
-        <AuthorAvatar :name="message.user?.name || ''" />
+        <AuthorAvatar
+            :name="authorName(message.user)"
+            :deleted="!message.user"
+        />
     </div>
     <div
         v-else

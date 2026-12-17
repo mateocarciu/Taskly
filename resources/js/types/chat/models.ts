@@ -55,7 +55,7 @@ export interface ChatMessage {
     edited_at: string | null;
     created_at: string;
     deleted_at: string | null;
-    user: ChatUser;
+    user: ChatUser | null;
     attachments?: ChatAttachment[];
     reactions?: ReactionGroup[];
     reply_to?: ReplyReference | null;

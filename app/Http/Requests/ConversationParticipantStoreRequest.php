@@ -11,6 +11,17 @@ use Illuminate\Validation\Rule;
 class ConversationParticipantStoreRequest extends FormRequest
 {
     /**
+     * Determine if the user is authorized to make this request.
+     */
+    public function authorize(): bool
+    {
+        $conversation = $this->route('conversation');
+
+        return $conversation instanceof Conversation
+            && ($this->user()?->can('addParticipant', $conversation) ?? false);
+    }
+
+    /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, ValidationRule|array<mixed>|string>

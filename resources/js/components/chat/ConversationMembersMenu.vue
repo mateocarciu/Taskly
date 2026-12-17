@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue';
+import ConversationMembersMenuItem from '@/components/chat/ConversationMembersMenuItem.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -14,22 +14,23 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import AvatarStack from '@/components/users/AvatarStack.vue';
 import { useConversationParticipants } from '@/composables/chat/conversation/useConversationParticipants';
+import { useSidebarStore } from '@/composables/chat/sidebar/useSidebarStore';
 import { socketHeaders } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
-import { useInitials } from '@/composables/useInitials';
 import { store as storeConversation } from '@/routes/conversations';
+import { destroy as destroyParticipant } from '@/routes/conversations/participants';
 import type { ChatConversation, ChatParticipant } from '@/types/chat';
 import { useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 
 const props = defineProps<{
     conversation: ChatConversation;
 }>();
 
-const { getInitials } = useInitials();
-const { currentUserId, memberCountLabel } = useConversationMeta(
-    () => props.conversation,
-);
+const { currentUserId, memberCountLabel, canRemoveMembers } =
+    useConversationMeta(() => props.conversation);
+const { refreshConversation } = useSidebarStore();
 
 const { participants, hasMore, isLoading, hasLoaded, load, loadMore } =
     useConversationParticipants(() => props.conversation.id);
@@ -55,6 +56,52 @@ const openDirectMessage = (user: ChatParticipant) => {
             toast.error(`Unable to open a conversation with ${user.name}.`);
         },
     });
+};
+
+const conversationLabel = computed(() =>
+    props.conversation.type === 'channel' ? 'channel' : 'group',
+);
+
+const canRemove = (member: ChatParticipant) =>
+    canRemoveMembers.value &&
+    member.role === 'member' &&
+    member.id !== currentUserId.value;
+
+// Kept after the dialog closes, so its title doesn't change while it fades out.
+const memberToRemove = ref<ChatParticipant | null>(null);
+const isRemoveDialogOpen = ref(false);
+const removeForm = useForm({});
+
+const confirmRemoval = (member: ChatParticipant) => {
+    memberToRemove.value = member;
+    isRemoveDialogOpen.value = true;
+};
+
+const removeMember = () => {
+    const member = memberToRemove.value;
+    if (!member) return;
+
+    removeForm.delete(
+        destroyParticipant.url({
+            conversation: props.conversation.id,
+            member: member.id,
+        }),
+        {
+            preserveScroll: true,
+            preserveState: true,
+            // The system message arrives through the conversation socket, so only the
+            // conversation meta and its sidebar row need refreshing.
+            only: ['conversation'],
+            onSuccess: () => {
+                void refreshConversation(props.conversation.id);
+                isRemoveDialogOpen.value = false;
+                toast.success(`${member.name} removed`);
+            },
+            onError: () => {
+                toast.error(`Unable to remove ${member.name}.`);
+            },
+        },
+    );
 };
 </script>
 
@@ -84,39 +131,17 @@ const openDirectMessage = (user: ChatParticipant) => {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup class="max-h-72 overflow-y-auto">
-                <DropdownMenuItem
+                <ConversationMembersMenuItem
                     v-for="member in participants"
                     :key="member.id"
-                    class="gap-2.5"
-                    :disabled="
-                        member.id === currentUserId || directForm.processing
-                    "
-                    @select="openDirectMessage(member)"
-                >
-                    <Avatar class="size-7">
-                        <AvatarFallback
-                            class="bg-muted text-[11px] font-medium"
-                        >
-                            {{ getInitials(member.name) }}
-                        </AvatarFallback>
-                    </Avatar>
-                    <span class="min-w-0 flex-1 truncate">
-                        {{ member.name }}
-                        <span
-                            v-if="member.id === currentUserId"
-                            class="text-muted-foreground"
-                        >
-                            (you)
-                        </span>
-                    </span>
-                    <Badge
-                        v-if="member.role === 'admin'"
-                        variant="outline"
-                        class="text-[10px]"
-                    >
-                        Admin
-                    </Badge>
-                </DropdownMenuItem>
+                    :member="member"
+                    :is-current-user="member.id === currentUserId"
+                    :can-remove="canRemove(member)"
+                    :conversation-label="conversationLabel"
+                    :disabled="directForm.processing"
+                    @message="openDirectMessage(member)"
+                    @remove="confirmRemoval(member)"
+                />
 
                 <div
                     v-if="isLoading"
@@ -142,4 +167,13 @@ const openDirectMessage = (user: ChatParticipant) => {
             </DropdownMenuGroup>
         </DropdownMenuContent>
     </DropdownMenu>
+
+    <ConfirmDeleteDialog
+        v-model:open="isRemoveDialogOpen"
+        :title="`Remove ${memberToRemove?.name}?`"
+        :description="`They will stop receiving messages from this ${conversationLabel}. A member can add them back later.`"
+        confirm-text="Remove"
+        :processing="removeForm.processing"
+        @confirm="removeMember"
+    />
 </template>

@@ -11,6 +11,7 @@ import MessageReactions from '@/components/chat/message/MessageReactions.vue';
 import MessageReplyQuote from '@/components/chat/message/MessageReplyQuote.vue';
 import MessageToolbar from '@/components/chat/message/MessageToolbar.vue';
 import { useMessageActions } from '@/composables/chat/message/useMessageActions';
+import { authorName } from '@/lib/chatText';
 import type { ChatMessage, ReactionGroup } from '@/types/chat';
 import { usePage } from '@inertiajs/vue3';
 import { Trash2 } from '@lucide/vue';
@@ -45,17 +46,21 @@ const isOwnMessage = computed(
     () => props.message.user?.id === currentUserId.value,
 );
 const canDelete = computed(() => isOwnMessage.value || props.canAdminDelete);
-const isReplyingToMe = computed(
-    () =>
-        Boolean(props.message.reply_to?.user?.id) &&
-        props.message.reply_to?.user?.id === currentUserId.value,
-);
+const isReplyingToMe = computed(() => {
+    const repliedUserId = props.message.reply_to?.user?.id;
+
+    return repliedUserId !== undefined && repliedUserId === currentUserId.value;
+});
+
+const elementId = computed(() => `message-${props.message.id}`);
+const attachments = computed(() => props.message.attachments ?? []);
+const reactions = computed(() => props.message.reactions ?? []);
 
 /** Emojis the current user has reacted with on this message. */
 const reactedEmojis = computed(() =>
-    (props.message.reactions ?? [])
+    reactions.value
         .filter((group) =>
-            group.users?.some((u) => u.id === currentUserId.value),
+            group.users?.some((user) => user.id === currentUserId.value),
         )
         .map((group) => group.emoji),
 );
@@ -75,9 +80,17 @@ const {
     conversationId: () => props.conversationId,
     onUpdated: (message) => emit('updated', message),
     onDeleted: (messageId) => emit('deleted', messageId),
-    onReactionsUpdated: (messageId, reactions) =>
-        emit('reactions-updated', messageId, reactions),
+    onReactionsUpdated: (messageId, updatedReactions) =>
+        emit('reactions-updated', messageId, updatedReactions),
 });
+
+const entryClass = computed(() => [
+    props.grouped ? 'py-0.5' : 'pt-2.5 pb-1',
+    isEditing.value ? 'bg-muted/50 py-2' : 'hover:bg-muted/40',
+    isReplyingToMe.value &&
+        'border-l-2 border-l-amber-500/80 bg-amber-500/[0.06] hover:bg-amber-500/[0.1] dark:bg-amber-400/[0.06] dark:hover:bg-amber-400/[0.1]',
+    props.highlighted && 'bg-primary/10 ring-1 ring-primary/30 ring-inset',
+]);
 
 const editFormRef = ref<InstanceType<typeof MessageEditForm> | null>(null);
 
@@ -111,7 +124,7 @@ defineExpose({ startEditing });
 <template>
     <div
         v-if="message.type === 'system'"
-        :id="`message-${message.id}`"
+        :id="elementId"
         class="my-2 flex items-center justify-center px-4 text-center"
     >
         <span
@@ -123,7 +136,7 @@ defineExpose({ startEditing });
 
     <div
         v-else-if="message.deleted_at"
-        :id="`message-${message.id}`"
+        :id="elementId"
         class="flex items-center gap-3 px-4 py-1.5 text-xs text-muted-foreground/75 italic sm:px-6"
     >
         <div
@@ -136,18 +149,9 @@ defineExpose({ startEditing });
 
     <DiscussionEntry
         v-else
-        :id="`message-${message.id}`"
+        :id="elementId"
         :editing="isEditing"
-        :class="[
-            grouped ? 'py-0.5' : 'pt-2.5 pb-1',
-            isEditing ? 'bg-muted/50 py-2' : 'hover:bg-muted/40',
-            isReplyingToMe
-                ? 'border-l-2 border-l-amber-500/80 bg-amber-500/[0.06] hover:bg-amber-500/[0.1] dark:bg-amber-400/[0.06] dark:hover:bg-amber-400/[0.1]'
-                : '',
-            highlighted
-                ? 'bg-primary/10 ring-1 ring-primary/30 ring-inset'
-                : '',
-        ]"
+        :class="entryClass"
     >
         <template #before>
             <MessageReplyQuote
@@ -163,7 +167,7 @@ defineExpose({ startEditing });
 
         <AuthorLine
             v-if="!grouped"
-            :name="message.user?.name || 'Unknown'"
+            :name="authorName(message.user)"
             :created-at="message.created_at"
             :edited-at="message.edited_at"
         />
@@ -192,13 +196,13 @@ defineExpose({ startEditing });
         </div>
 
         <MessageAttachments
-            v-if="message.attachments && message.attachments.length > 0"
-            :attachments="message.attachments"
+            v-if="attachments.length > 0"
+            :attachments="attachments"
         />
 
         <MessageReactions
-            v-if="message.reactions && message.reactions.length > 0"
-            :reactions="message.reactions"
+            v-if="reactions.length > 0"
+            :reactions="reactions"
             :reacted-emojis="reactedEmojis"
             :current-user-id="currentUserId"
             @toggle="toggleReaction"

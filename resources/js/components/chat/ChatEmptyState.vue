@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
+import { useChatPermissions } from '@/composables/chat/useChatPermissions';
 import { Hash, MessageSquarePlus, MessagesSquare, Users } from '@lucide/vue';
+import { computed } from 'vue';
 
-defineProps<{
+const props = defineProps<{
     /** Conversations the user already has: switches between "resume" and "start" copy. */
     conversationCount: number;
 }>();
@@ -10,6 +12,10 @@ defineProps<{
 defineEmits<{
     start: [mode: 'direct' | 'channel'];
 }>();
+
+const { canCreateChannels } = useChatPermissions();
+
+const hasConversations = computed(() => props.conversationCount > 0);
 </script>
 
 <template>
@@ -45,19 +51,23 @@ defineEmits<{
                 id="chat-empty-title"
                 class="text-xl font-semibold tracking-tight text-foreground"
             >
-                <template v-if="conversationCount > 0">
+                <template v-if="hasConversations">
                     Pick up where you left off
                 </template>
                 <template v-else>Start your first conversation</template>
             </h1>
             <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
-                <template v-if="conversationCount > 0">
+                <template v-if="hasConversations">
                     Select a channel or a direct message from the sidebar, or
                     start something new with your teammates.
                 </template>
-                <template v-else>
+                <template v-else-if="canCreateChannels">
                     Send a direct message to a colleague or create a channel to
                     keep your team's discussions in one place.
+                </template>
+                <template v-else>
+                    Send a direct message to a colleague or start a group to
+                    keep your discussions in one place.
                 </template>
             </p>
 
@@ -68,7 +78,11 @@ defineEmits<{
                     <MessageSquarePlus class="size-4" />
                     New message
                 </Button>
-                <Button variant="outline" @click="$emit('start', 'channel')">
+                <Button
+                    v-if="canCreateChannels"
+                    variant="outline"
+                    @click="$emit('start', 'channel')"
+                >
                     <Hash class="size-4" />
                     Create channel
                 </Button>

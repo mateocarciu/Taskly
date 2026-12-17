@@ -24,11 +24,20 @@ export type ConversationActivityKind = 'created' | 'updated' | 'deleted';
 export interface ConversationActivityPayload {
     kind?: ConversationActivityKind;
     conversation_id: number;
-    sender_id: number;
+    sender_id: number | null;
     latest_message: ChatMessage;
 }
 
 export type ActivityListener = (payload: ConversationActivityPayload) => void;
+
+export interface ConversationRemovedPayload {
+    conversation_id: number;
+}
+
+export interface UserChannelHandlers {
+    onActivity: ActivityListener;
+    onRemoved: (payload: ConversationRemovedPayload) => void;
+}
 
 export type UserChannel = ReturnType<Window['Echo']['private']>;
 

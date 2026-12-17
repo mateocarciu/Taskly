@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Attachment;
 use App\Models\Column;
 use App\Models\Conversation;
-use App\Models\ConversationParticipant;
 use App\Models\Message;
 use App\Models\Task;
 use App\Models\Team;
@@ -30,7 +29,7 @@ class TeamService
         ['name' => 'Done', 'type' => 'done'],
     ];
 
-    public function __construct(private ChatService $chatService) {}
+    public function __construct(private ChannelMembershipService $channelMembership) {}
 
     /**
      * The creator joins the team, switches to it, and the team is seeded with the default
@@ -121,12 +120,17 @@ class TeamService
             $user->update(['team_id' => null]);
         }
 
-        $this->pruneChannelAccess($user);
+        $this->channelMembership->pruneInaccessibleChannels($user);
     }
 
+    /**
+     * Admins belong to every channel, so the user joins all of them.
+     */
     public function promoteToAdmin(User $user): void
     {
         $user->update(['role' => 'admin']);
+
+        $this->channelMembership->syncUser($user);
     }
 
     /**
@@ -141,8 +145,7 @@ class TeamService
 
         $user->update(['role' => 'member']);
 
-        // Privileged users were auto-joined to the channels of every team.
-        $this->pruneChannelAccess($user);
+        $this->channelMembership->syncUser($user);
     }
 
     /**
@@ -196,14 +199,9 @@ class TeamService
             'created_by' => $creator->id,
         ]);
 
-        $memberIds = User::inTeam($team->id)->pluck('id')->push($creator->id)->unique();
-
-        foreach ($memberIds as $memberId) {
-            ConversationParticipant::firstOrCreate(
-                ['conversation_id' => $channel->id, 'user_id' => $memberId],
-                ['role' => $memberId === $creator->id ? 'admin' : 'member'],
-            );
-        }
+        $channel->participants()->createMany(
+            $this->channelMembership->initialMembers($channel, $creator, collect()),
+        );
     }
 
     /**
@@ -223,37 +221,6 @@ class TeamService
             ...Attachment::deleteFor(Task::class, $taskIds),
             ...Attachment::deleteFor(Message::class, $messageIds),
         ];
-    }
-
-    /**
-     * Removes the user from the channels of teams they can no longer access, then makes
-     * sure each of those channels still has an admin.
-     */
-    private function pruneChannelAccess(User $user): void
-    {
-        DB::transaction(function () use ($user): void {
-            $conversationIds = ConversationParticipant::query()
-                ->where('user_id', $user->id)
-                ->whereHas('conversation', fn ($query) => $query
-                    ->where('type', 'channel')
-                    ->whereNotNull('team_id')
-                    ->whereNotIn('team_id', $user->accessibleTeamsQuery()->select('teams.id')))
-                ->pluck('conversation_id');
-
-            if ($conversationIds->isEmpty()) {
-                return;
-            }
-
-            ConversationParticipant::query()
-                ->where('user_id', $user->id)
-                ->whereIn('conversation_id', $conversationIds)
-                ->delete();
-
-            Conversation::query()
-                ->whereKey($conversationIds)
-                ->get()
-                ->each(fn (Conversation $conversation) => $this->chatService->ensureAdmin($conversation));
-        });
     }
 
     /**

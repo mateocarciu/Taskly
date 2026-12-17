@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import GroupAvatar from '@/components/chat/GroupAvatar.vue';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import ConversationListItemIcon from '@/components/chat/ConversationListItemIcon.vue';
+import ConversationListItemUnreadBadge from '@/components/chat/ConversationListItemUnreadBadge.vue';
 import {
     Tooltip,
     TooltipContent,
@@ -10,10 +10,10 @@ import {
     formatChatFullDateTime,
     formatChatListTimestamp,
 } from '@/composables/useDateFormatter';
-import { useInitials } from '@/composables/useInitials';
 import { useToday } from '@/composables/useToday';
 import {
     attachmentSummary,
+    DELETED_USER_NAME,
     stripChatFormatting,
     untitledGroupName,
 } from '@/lib/chatText';
@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { show } from '@/routes/chat';
 import type { ChatConversation } from '@/types/chat';
 import { Link } from '@inertiajs/vue3';
-import { BellOff, Hash, Lock } from '@lucide/vue';
+import { BellOff } from '@lucide/vue';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -34,17 +34,21 @@ const emit = defineEmits<{
     select: [conversationId: number];
 }>();
 
-const { getInitials } = useInitials();
 const today = useToday();
+
+const isChannel = computed(() => props.conversation.type === 'channel');
+const latestMessage = computed(() => props.conversation.latest_message);
 
 // The open conversation is being read right now, so it never shows a badge.
 const unread = computed(() =>
     props.active ? 0 : (props.conversation.unread_count ?? 0),
 );
 const hasUnread = computed(() => unread.value > 0);
-const unreadLabel = computed(() =>
-    unread.value > 99 ? '99+' : String(unread.value),
-);
+const isMuted = computed(() => props.conversation.is_muted ?? false);
+// A muted conversation keeps a quiet count, but its row never stands out.
+const isHighlighted = computed(() => hasUnread.value && !isMuted.value);
+// The open conversation stays fully readable even when muted.
+const isDimmed = computed(() => isMuted.value && !props.active);
 
 const otherParticipants = computed(() =>
     props.conversation.participant_preview.filter(
@@ -74,41 +78,79 @@ const displayName = computed(() => {
     );
 });
 
+const snippetText = computed(() =>
+    stripChatFormatting(latestMessage.value?.body),
+);
+
+const snippetAttachments = computed(() => {
+    const count = latestMessage.value?.attachments?.length ?? 0;
+    if (count === 0) return '';
+
+    return `Sent ${count > 1 ? attachmentSummary(count) : 'an attachment'}`;
+});
+
+const snippetAuthor = computed(() => {
+    const user = latestMessage.value?.user;
+
+    if (user && user.id === props.currentUserId) return 'You';
+    if (props.conversation.type !== 'group') return null;
+
+    return user ? user.name.split(' ')[0] : DELETED_USER_NAME;
+});
+
 const snippet = computed(() => {
-    const message = props.conversation.latest_message;
+    const message = latestMessage.value;
     if (!message) return 'No messages yet';
 
     if (message.deleted_at) return 'Message deleted';
-    if (message.type === 'system') return stripChatFormatting(message.body);
+    if (message.type === 'system') return snippetText.value;
 
-    const text = stripChatFormatting(message.body);
-    const attachmentCount = message.attachments?.length ?? 0;
-    const content =
-        text ||
-        (attachmentCount > 0
-            ? `Sent ${attachmentCount > 1 ? attachmentSummary(attachmentCount) : 'an attachment'}`
-            : '');
+    const content = snippetText.value || snippetAttachments.value;
 
-    if (message.user?.id === props.currentUserId) return `You: ${content}`;
-    if (props.conversation.type === 'group' && message.user?.name) {
-        return `${message.user.name.split(' ')[0]}: ${content}`;
-    }
-
-    return content;
+    return snippetAuthor.value === null
+        ? content
+        : `${snippetAuthor.value}: ${content}`;
 });
 
+const sentAt = computed(() => latestMessage.value?.created_at ?? null);
 const timestamp = computed(() =>
-    formatChatListTimestamp(
-        props.conversation.latest_message?.created_at ?? null,
-        today.value,
+    formatChatListTimestamp(sentAt.value, today.value),
+);
+const fullTimestamp = computed(() => formatChatFullDateTime(sentAt.value));
+
+const rowClass = computed(() =>
+    cn(
+        'group/item relative flex w-full items-center gap-2.5 rounded-md px-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+        isChannel.value ? 'h-8' : 'py-1.5',
+        props.active
+            ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+            : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
+        isHighlighted.value && 'text-sidebar-foreground',
     ),
 );
 
-const fullTimestamp = computed(() =>
-    formatChatFullDateTime(
-        props.conversation.latest_message?.created_at ?? null,
-    ),
-);
+const channelNameClass = computed(() => {
+    if (isHighlighted.value) return 'font-semibold text-sidebar-foreground';
+
+    return isDimmed.value ? 'text-muted-foreground/70' : '';
+});
+
+const nameClass = computed(() => {
+    if (isHighlighted.value) return 'font-semibold text-sidebar-foreground';
+    if (props.active) return 'font-medium';
+
+    return isDimmed.value
+        ? 'font-medium text-muted-foreground'
+        : 'font-medium text-sidebar-foreground/85';
+});
+
+const snippetClass = computed(() => {
+    if (isHighlighted.value) return 'text-sidebar-foreground/80';
+
+    return isDimmed.value
+        ? 'text-muted-foreground/70'
+        : 'text-muted-foreground';
+});
 </script>
 
 <template>
@@ -116,16 +158,7 @@ const fullTimestamp = computed(() =>
         :href="show(conversation.id)"
         preserve-scroll
         :aria-current="active ? 'page' : undefined"
-        :class="
-            cn(
-                'group/item relative flex w-full items-center gap-2.5 rounded-md px-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                conversation.type === 'channel' ? 'h-8' : 'py-1.5',
-                active
-                    ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
-                    : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
-                hasUnread && 'text-sidebar-foreground',
-            )
-        "
+        :class="rowClass"
         @click="emit('select', conversation.id)"
     >
         <span
@@ -134,63 +167,54 @@ const fullTimestamp = computed(() =>
             aria-hidden="true"
         />
 
-        <template v-if="conversation.type === 'channel'">
-            <Lock
-                v-if="conversation.is_private"
-                class="size-4 shrink-0 opacity-70"
-                aria-label="Private channel"
-            />
-            <Hash v-else class="size-4 shrink-0 opacity-70" />
-        </template>
-
-        <Avatar
-            v-else-if="conversation.type === 'direct'"
-            class="size-8 border border-sidebar-border"
+        <span
+            class="flex shrink-0 transition-opacity"
+            :class="isDimmed && 'opacity-50'"
         >
-            <AvatarFallback
-                class="bg-primary/10 text-[11px] font-semibold text-primary"
-            >
-                {{ getInitials(displayName) }}
-            </AvatarFallback>
-        </Avatar>
-
-        <GroupAvatar
-            v-else
-            :others="otherParticipants"
-            :participant-count="conversation.participant_count"
-            :name="displayName"
-            :active="active"
-        />
-
-        <span v-if="conversation.type === 'channel'" class="min-w-0 flex-1">
-            <span
-                class="block truncate"
-                :class="hasUnread && 'font-semibold text-sidebar-foreground'"
-            >
-                {{ conversation.name }}
-            </span>
+            <ConversationListItemIcon
+                :conversation="conversation"
+                :other-participants="otherParticipants"
+                :display-name="displayName"
+                :active="active"
+            />
         </span>
+
+        <template v-if="isChannel">
+            <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                <span class="truncate" :class="channelNameClass">
+                    {{ conversation.name }}
+                </span>
+                <BellOff
+                    v-if="isMuted"
+                    class="size-3 shrink-0 text-muted-foreground/70"
+                    aria-label="Muted"
+                />
+            </span>
+            <ConversationListItemUnreadBadge
+                v-if="hasUnread"
+                :count="unread"
+                :muted="isMuted"
+            />
+        </template>
 
         <span v-else class="min-w-0 flex-1">
             <span class="flex items-baseline gap-2">
-                <span
-                    class="min-w-0 flex-1 truncate"
-                    :class="
-                        hasUnread
-                            ? 'font-semibold text-sidebar-foreground'
-                            : active
-                              ? 'font-medium'
-                              : 'font-medium text-sidebar-foreground/85'
-                    "
-                >
-                    {{ displayName }}
+                <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span class="truncate" :class="nameClass">
+                        {{ displayName }}
+                    </span>
+                    <BellOff
+                        v-if="isMuted"
+                        class="size-3 shrink-0 text-muted-foreground/70"
+                        aria-label="Muted"
+                    />
                 </span>
                 <Tooltip v-if="timestamp">
                     <TooltipTrigger as-child>
                         <time
-                            :datetime="conversation.latest_message?.created_at"
+                            :datetime="latestMessage?.created_at"
                             class="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
-                            :class="hasUnread && 'font-medium text-primary'"
+                            :class="isHighlighted && 'font-medium text-primary'"
                         >
                             {{ timestamp }}
                         </time>
@@ -200,34 +224,19 @@ const fullTimestamp = computed(() =>
                     </TooltipContent>
                 </Tooltip>
             </span>
-            <span
-                class="mt-0.5 block truncate text-xs font-normal"
-                :class="
-                    hasUnread
-                        ? 'text-sidebar-foreground/80'
-                        : 'text-muted-foreground'
-                "
-            >
-                {{ snippet }}
+            <span class="mt-0.5 flex h-4 items-center gap-2">
+                <span
+                    class="min-w-0 flex-1 truncate text-xs font-normal"
+                    :class="snippetClass"
+                >
+                    {{ snippet }}
+                </span>
+                <ConversationListItemUnreadBadge
+                    v-if="hasUnread"
+                    :count="unread"
+                    :muted="isMuted"
+                />
             </span>
-        </span>
-
-        <BellOff
-            v-if="conversation.is_muted"
-            class="size-3.5 shrink-0 text-muted-foreground/70"
-            aria-label="Muted"
-        />
-        <span
-            v-if="hasUnread"
-            class="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold tabular-nums"
-            :class="
-                conversation.is_muted
-                    ? 'bg-muted text-muted-foreground'
-                    : 'bg-primary text-primary-foreground'
-            "
-            :aria-label="`${unread} unread messages`"
-        >
-            {{ unreadLabel }}
         </span>
     </Link>
 </template>
