@@ -2,6 +2,11 @@
 import { onMounted, ref } from 'vue';
 import type { PreviewData } from '@/types';
 import { X } from '@lucide/vue';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { fetchPreview } from '@/utils/linkPreviewBatcher';
 
 const props = defineProps<{ url: string }>();
@@ -68,14 +73,18 @@ const hostname = () => {
                 </div>
             </div>
         </a>
-        <button
-            v-if="!loading && preview"
-            @click.stop.prevent="emit('dismiss')"
-            class="absolute top-1.5 right-1.5 z-10 rounded-md p-1.5 text-muted-foreground transition-all hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
-            title="Remove preview"
-        >
-            <X class="size-3.5" />
-        </button>
+        <Tooltip v-if="!loading && preview">
+            <TooltipTrigger as-child>
+                <button
+                    @click.stop.prevent="emit('dismiss')"
+                    class="absolute top-1.5 right-1.5 z-10 rounded-md p-1.5 text-muted-foreground transition-all hover:bg-black/5 hover:text-foreground dark:hover:bg-white/10"
+                    aria-label="Remove preview"
+                >
+                    <X class="size-3.5" />
+                </button>
+            </TooltipTrigger>
+            <TooltipContent>Remove preview</TooltipContent>
+        </Tooltip>
     </div>
 </template>
 

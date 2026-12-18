@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useVModel } from '@vueuse/core';
 import { Eye, EyeOff } from '@lucide/vue';
@@ -51,19 +57,30 @@ defineExpose({
             :class="cn('pr-10', props.class, className)"
         />
 
-        <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            :aria-label="showPassword ? 'Hide password' : 'Show password'"
-            :aria-pressed="showPassword"
-            :title="showPassword ? 'Hide password' : 'Show password'"
-            class="absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2 text-muted-foreground hover:bg-transparent hover:text-foreground"
-            tabindex="-1"
-            @click="showPassword = !showPassword"
-        >
-            <EyeOff v-if="showPassword" class="size-4" />
-            <Eye v-else class="size-4" />
-        </Button>
+        <!-- Auth pages render outside the sidebar's TooltipProvider, so this one brings its own. -->
+        <TooltipProvider :delay-duration="0">
+            <Tooltip>
+                <TooltipTrigger as-child>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        :aria-label="
+                            showPassword ? 'Hide password' : 'Show password'
+                        "
+                        :aria-pressed="showPassword"
+                        class="absolute top-1/2 right-1 h-7 w-7 -translate-y-1/2 text-muted-foreground hover:bg-transparent hover:text-foreground"
+                        tabindex="-1"
+                        @click="showPassword = !showPassword"
+                    >
+                        <EyeOff v-if="showPassword" class="size-4" />
+                        <Eye v-else class="size-4" />
+                    </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                    {{ showPassword ? 'Hide password' : 'Show password' }}
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
     </div>
 </template>

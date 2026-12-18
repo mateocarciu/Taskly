@@ -11,13 +11,24 @@ class EventInvitation extends Notification
 {
     use Queueable;
 
+    /**
+     * Create a new notification instance.
+     */
     public function __construct(public Event $event) {}
 
+    /**
+     * Get the notification's delivery channels.
+     *
+     * @return list<string>
+     */
     public function via(object $notifiable): array
     {
         return ['database', 'mail'];
     }
 
+    /**
+     * @return array{event_id: int, title: string, description: string|null, start_time: string|null, end_time: string|null, inviter: string|null, has_video: bool, response: string}
+     */
     public function toDatabase(object $notifiable): array
     {
         return [
@@ -32,11 +43,19 @@ class EventInvitation extends Notification
         ];
     }
 
+    /**
+     * Get the array representation of the notification.
+     *
+     * @return array{event_id: int, title: string, description: string|null, start_time: string|null, end_time: string|null, inviter: string|null, has_video: bool, response: string}
+     */
     public function toArray(object $notifiable): array
     {
         return $this->toDatabase($notifiable);
     }
 
+    /**
+     * Get the mail representation of the notification.
+     */
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)

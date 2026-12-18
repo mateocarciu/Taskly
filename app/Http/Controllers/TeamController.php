@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RedirectsPastLastPage;
+use App\Http\Requests\TeamIndexRequest;
 use App\Http\Requests\TeamMemberStoreRequest;
 use App\Http\Requests\TeamSaveRequest;
 use App\Http\Resources\TeamResource;
@@ -15,28 +17,33 @@ use Inertia\Response;
 
 class TeamController extends Controller
 {
+    use RedirectsPastLastPage;
+
     public function __construct(private TeamService $teamService) {}
 
-    /**
-     * Settings / Teams management page.
-     */
-    public function index(Request $request): Response
+    public function index(TeamIndexRequest $request): Response|RedirectResponse
     {
         $user = $request->user();
         $team = $this->teamService->currentTeam($user);
+        $search = $request->validated('search');
+        $members = $team ? $this->teamService->paginateMembers($team, $search) : null;
+
+        if ($members && $redirect = $this->redirectPastLastPage($members, $request)) {
+            return $redirect;
+        }
 
         return Inertia::render('settings/Teams', [
             'teams' => TeamResource::collection($this->teamService->listForSettings($user)),
             'currentTeamId' => $user->team_id,
-            'members' => $team ? $this->teamService->members($team) : [],
-            'availableUsers' => $team ? $this->teamService->availableUsers($team) : [],
+            'members' => $members,
+            'filters' => ['search' => $search ?? ''],
             'canManage' => $user->isPrivileged(),
             'isOwner' => $user->isOwner(),
         ]);
     }
 
     /**
-     * Show a "pending" notice for users who have not been added to any team.
+     * Landing page for members who have not been added to any team yet.
      */
     public function pending(Request $request): Response|RedirectResponse
     {
@@ -53,9 +60,6 @@ class TeamController extends Controller
         return Inertia::render('teams/Pending');
     }
 
-    /**
-     * Create a new team (owner/admin only).
-     */
     public function store(TeamSaveRequest $request): RedirectResponse
     {
         $this->authorize('create', Team::class);
@@ -65,9 +69,6 @@ class TeamController extends Controller
         return redirect()->route('teams.index');
     }
 
-    /**
-     * Rename a team (owner/admin only).
-     */
     public function update(TeamSaveRequest $request, Team $team): RedirectResponse
     {
         $this->authorize('rename', $team);
@@ -77,10 +78,7 @@ class TeamController extends Controller
         return redirect()->route('teams.index');
     }
 
-    /**
-     * Delete a team (owner only).
-     */
-    public function destroy(Request $request, Team $team): RedirectResponse
+    public function destroy(Team $team): RedirectResponse
     {
         $this->authorize('delete', $team);
 
@@ -89,9 +87,6 @@ class TeamController extends Controller
         return redirect()->route('teams.index');
     }
 
-    /**
-     * Switch the authenticated user's active team context.
-     */
     public function switch(Request $request, Team $team): RedirectResponse
     {
         $this->authorize('switch', $team);
@@ -101,52 +96,40 @@ class TeamController extends Controller
         return back();
     }
 
-    /**
-     * Add an existing user (by email) to a team (owner/admin only).
-     */
     public function addMember(TeamMemberStoreRequest $request, Team $team): RedirectResponse
     {
         $this->authorize('addMember', $team);
 
         $user = $this->teamService->addMember($team, $request->validated('user_id'));
 
-        return redirect()->route('teams.index')
+        return back(fallback: route('teams.index'))
             ->with('success', "{$user->name} added to {$team->name}.");
     }
 
-    /**
-     * Remove a user from a team (owner can remove anyone; admin can remove members only).
-     */
-    public function removeMember(Request $request, Team $team, User $user): RedirectResponse
+    public function removeMember(Team $team, User $user): RedirectResponse
     {
         $this->authorize('removeMember', [$team, $user]);
 
         $this->teamService->removeMember($team, $user);
 
-        return redirect()->route('teams.index');
+        return back(fallback: route('teams.index'));
     }
 
-    /**
-     * Promote a member to admin (owner/admin can promote plain members).
-     */
-    public function promote(Request $request, Team $team, User $user): RedirectResponse
+    public function promote(Team $team, User $user): RedirectResponse
     {
         $this->authorize('promote', [$team, $user]);
 
         $this->teamService->promoteToAdmin($user);
 
-        return redirect()->route('teams.index');
+        return back(fallback: route('teams.index'));
     }
 
-    /**
-     * Demote an admin back to member (owner only).
-     */
-    public function demote(Request $request, Team $team, User $user): RedirectResponse
+    public function demote(Team $team, User $user): RedirectResponse
     {
         $this->authorize('demote', [$team, $user]);
 
         $this->teamService->demoteToMember($user, $team);
 
-        return redirect()->route('teams.index');
+        return back(fallback: route('teams.index'));
     }
 }

@@ -15,6 +15,11 @@ import {
     InputOTPSlot,
 } from '@/components/ui/input-otp';
 import { Spinner } from '@/components/ui/spinner';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 import { confirm } from '@/routes/two-factor';
 import { Form } from '@inertiajs/vue3';
@@ -213,16 +218,31 @@ watch(
                                         :value="manualSetupKey"
                                         class="h-full w-full bg-background p-3 text-foreground"
                                     />
-                                    <button
-                                        @click="copy(manualSetupKey || '')"
-                                        class="relative block h-auto border-l border-border px-3 hover:bg-muted"
-                                    >
-                                        <Check
-                                            v-if="copied"
-                                            class="w-4 text-green-500"
-                                        />
-                                        <Copy v-else class="w-4" />
-                                    </button>
+                                    <Tooltip>
+                                        <TooltipTrigger as-child>
+                                            <button
+                                                type="button"
+                                                class="relative block h-auto border-l border-border px-3 hover:bg-muted"
+                                                :aria-label="
+                                                    copied
+                                                        ? 'Copied'
+                                                        : 'Copy setup key'
+                                                "
+                                                @click="
+                                                    copy(manualSetupKey || '')
+                                                "
+                                            >
+                                                <Check
+                                                    v-if="copied"
+                                                    class="w-4 text-green-500"
+                                                />
+                                                <Copy v-else class="w-4" />
+                                            </button>
+                                        </TooltipTrigger>
+                                        <TooltipContent>{{
+                                            copied ? 'Copied' : 'Copy setup key'
+                                        }}</TooltipContent>
+                                    </Tooltip>
                                 </template>
                             </div>
                         </div>

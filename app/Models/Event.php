@@ -15,15 +15,10 @@ class Event extends Model
     use HasFactory, HasUuids;
 
     /**
-     * Generate a UUID for the uid column instead of the integer primary key.
+     * The attributes that are mass assignable.
      *
-     * @return list<string>
+     * @var list<string>
      */
-    public function uniqueIds(): array
-    {
-        return ['uid'];
-    }
-
     protected $fillable = [
         'calendar_id',
         'organizer_id',
@@ -38,6 +33,21 @@ class Event extends Model
         'status',
     ];
 
+    /**
+     * The primary key stays an auto-increment integer; only the `uid` column gets a UUID.
+     *
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['uid'];
+    }
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -48,7 +58,7 @@ class Event extends Model
     }
 
     /**
-     * Get the calendars this event belongs to.
+     * @return BelongsTo<Calendar, $this>
      */
     public function calendar(): BelongsTo
     {
@@ -56,7 +66,7 @@ class Event extends Model
     }
 
     /**
-     * Get the user who organized the event.
+     * @return BelongsTo<User, $this>
      */
     public function organizer(): BelongsTo
     {
@@ -64,7 +74,7 @@ class Event extends Model
     }
 
     /**
-     * Get the users invited to the event.
+     * @return BelongsToMany<User, $this>
      */
     public function attendees(): BelongsToMany
     {

@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserHasTeam
 {
     /**
-     * Handle an incoming request.
+     * Privileged users without a team are sent to create or pick one; members wait to be added.
      *
      * @param  Closure(Request): (Response)  $next
      */

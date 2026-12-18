@@ -14,13 +14,24 @@ class TaskCommented extends Notification
 {
     use Queueable;
 
+    /**
+     * Create a new notification instance.
+     */
     public function __construct(public Task $task, public TaskComment $comment, public User $actor) {}
 
+    /**
+     * Get the notification's delivery channels.
+     *
+     * @return list<string>
+     */
     public function via(object $notifiable): array
     {
         return ['database', 'mail'];
     }
 
+    /**
+     * @return array{task_id: int, task_title: string, commenter: string, comment: string, is_reply: bool}
+     */
     public function toDatabase(object $notifiable): array
     {
         return [
@@ -32,11 +43,19 @@ class TaskCommented extends Notification
         ];
     }
 
+    /**
+     * Get the array representation of the notification.
+     *
+     * @return array{task_id: int, task_title: string, commenter: string, comment: string, is_reply: bool}
+     */
     public function toArray(object $notifiable): array
     {
         return $this->toDatabase($notifiable);
     }
 
+    /**
+     * Get the mail representation of the notification.
+     */
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
@@ -49,9 +68,6 @@ class TaskCommented extends Notification
             ->line('Open the task to read the full conversation.');
     }
 
-    /**
-     * A short plain-text version of the comment for previews.
-     */
     private function excerpt(): string
     {
         return Str::limit(strip_tags($this->comment->body), 140);

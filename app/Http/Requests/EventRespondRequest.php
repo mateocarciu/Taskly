@@ -8,7 +8,7 @@ use Illuminate\Foundation\Http\FormRequest;
 class EventRespondRequest extends FormRequest
 {
     /**
-     * Pull the response out of the route so it can be validated.
+     * The response comes from the URI segment, so it is merged into the input to be validated.
      */
     protected function prepareForValidation(): void
     {

@@ -10,7 +10,10 @@ php artisan config:cache
 php artisan route:cache 2>/dev/null || true
 php artisan view:cache 2>/dev/null || true
 
-php artisan migrate --force
+# migrations never run from two processes at once
+if [ $# -eq 0 ]; then
+    php artisan migrate --force
+fi
 
 chown -R www-data:www-data storage bootstrap/cache
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import TaskAssigneeFilter from '@/components/tasks/TaskAssigneeFilter.vue';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -10,80 +10,65 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { useInitials } from '@/composables/useInitials';
-import type { Tag, TeamMember } from '@/types';
-import {
-    Calendar,
-    Check,
-    Filter,
-    Search,
-    Tag as TagIcon,
-    User,
-    X,
-} from '@lucide/vue';
+import type {
+    AssigneeFilterValue,
+    Tag,
+    TaskFilterQuery,
+    TaskFilterState,
+} from '@/types';
+import type { UserLabel } from '@/types/users';
+import { Calendar, Check, Search, Tag as TagIcon, X } from '@lucide/vue';
 import { computed, reactive, watch } from 'vue';
 import { formatDate } from '@/composables/useDateFormatter';
 import { Link } from '@inertiajs/vue3';
 
-interface FilterState {
-    search: string;
-    assignee_id: number | 'unassigned' | '';
-    tag_ids: number[];
-    due_date: string;
-}
-
 const props = defineProps<{
-    filters: {
-        search?: string;
-        assignee_id?: number | 'unassigned' | '';
-        tag_ids?: number[];
-        due_date?: string;
-    };
-    teamMembers: TeamMember[];
+    filters: TaskFilterQuery;
+    filteredAssignee: UserLabel | null;
+    teamId: number | null;
     tags: Tag[];
 }>();
 
 const emit = defineEmits<{
-    change: [filters: FilterState];
+    change: [filters: TaskFilterState];
 }>();
 
-const { getInitials } = useInitials();
+const toAssigneeFilter = (
+    value: TaskFilterQuery['assignee_id'],
+): AssigneeFilterValue => {
+    if (value === undefined || value === null || value === '') return '';
+    if (value === 'unassigned') return 'unassigned';
 
-// Reactive local state for filters
-const localFilters = reactive<FilterState>({
+    const id = Number(value);
+
+    return Number.isInteger(id) && id > 0 ? id : '';
+};
+
+const localFilters = reactive<TaskFilterState>({
     search: '',
     assignee_id: '',
     tag_ids: [],
     due_date: '',
 });
 
-// Watch props to sync changes from URL
 watch(
     () => props.filters,
     (newFilters) => {
         localFilters.search = newFilters?.search || '';
-        localFilters.assignee_id = newFilters?.assignee_id || '';
+        localFilters.assignee_id = toAssigneeFilter(newFilters?.assignee_id);
 
-        // Handle tag_ids correctly, forcing numbers
-        if (newFilters?.tag_ids) {
-            localFilters.tag_ids = Array.isArray(newFilters.tag_ids)
-                ? newFilters.tag_ids.map(Number)
-                : [Number(newFilters.tag_ids)];
-        } else {
-            localFilters.tag_ids = [];
-        }
+        // The URL delivers ids as strings.
+        localFilters.tag_ids = (newFilters?.tag_ids ?? []).map(Number);
 
         localFilters.due_date = newFilters?.due_date || '';
     },
     { immediate: true, deep: true },
 );
 
-// Emits the current filter state
 const emitChange = () => {
     emit('change', { ...localFilters });
 };
 
-// Debounced search logic
 let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 const onSearchInput = () => {
     if (searchTimeout) clearTimeout(searchTimeout);
@@ -92,36 +77,6 @@ const onSearchInput = () => {
     }, 300);
 };
 
-// Assignee selection helper
-const selectAssignee = (id: number | 'unassigned' | '') => {
-    localFilters.assignee_id = id;
-    emitChange();
-};
-
-const selectedAssigneeLabel = computed(() => {
-    if (localFilters.assignee_id === 'unassigned') return 'Unassigned';
-    if (localFilters.assignee_id === '') return 'All assignees';
-    const member = props.teamMembers.find(
-        (m) => m.id === Number(localFilters.assignee_id),
-    );
-    return member ? member.name : 'All assignees';
-});
-
-const selectedAssigneeMember = computed(() => {
-    if (
-        localFilters.assignee_id === '' ||
-        localFilters.assignee_id === 'unassigned'
-    ) {
-        return null;
-    }
-    return (
-        props.teamMembers.find(
-            (m) => m.id === Number(localFilters.assignee_id),
-        ) || null
-    );
-});
-
-// Tags selection helper
 const isTagSelected = (id: number) => localFilters.tag_ids.includes(id);
 
 const toggleTag = (id: number) => {
@@ -142,7 +97,6 @@ const selectedTagsLabel = computed(() => {
     return `${localFilters.tag_ids.length} tags`;
 });
 
-// Due date selection helper
 const selectDueDate = (val: string) => {
     localFilters.due_date = val;
     emitChange();
@@ -173,7 +127,6 @@ const dueDateLabel = computed(() => {
     }
 });
 
-// Reset all filters
 const clearFilters = () => {
     localFilters.search = '';
     localFilters.assignee_id = '';
@@ -194,7 +147,6 @@ const hasActiveFilters = computed(() => {
 
 <template>
     <div class="flex flex-wrap items-center gap-3">
-        <!-- Keyword Search -->
         <div class="relative w-full max-w-xs">
             <Search
                 class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -208,84 +160,13 @@ const hasActiveFilters = computed(() => {
             />
         </div>
 
-        <!-- Assignee Filter -->
-        <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-                <Button
-                    variant="outline"
-                    size="sm"
-                    class="h-9 gap-1.5 border-dashed"
-                >
-                    <User class="size-3.5 text-muted-foreground" />
-                    <span>Assignee:</span>
-                    <span
-                        v-if="selectedAssigneeMember"
-                        class="flex items-center gap-1 font-normal text-foreground"
-                    >
-                        <Avatar class="size-4.5 border border-border">
-                            <AvatarFallback class="text-[8px] font-semibold">
-                                {{ getInitials(selectedAssigneeMember.name) }}
-                            </AvatarFallback>
-                        </Avatar>
-                        {{ selectedAssigneeLabel }}
-                    </span>
-                    <span v-else class="font-normal text-muted-foreground">{{
-                        selectedAssigneeLabel
-                    }}</span>
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent class="w-56" align="start">
-                <DropdownMenuLabel>Filter by assignee</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                    class="cursor-pointer gap-2"
-                    @click="selectAssignee('')"
-                >
-                    <div class="flex size-4.5 items-center justify-center">
-                        <Filter class="size-3 text-muted-foreground" />
-                    </div>
-                    <span>All assignees</span>
-                    <Check
-                        v-if="localFilters.assignee_id === ''"
-                        class="ml-auto size-3.5 text-primary"
-                    />
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                    class="cursor-pointer gap-2"
-                    @click="selectAssignee('unassigned')"
-                >
-                    <Avatar class="size-4.5 border border-border">
-                        <AvatarFallback class="text-[8px] font-semibold"
-                            >--</AvatarFallback
-                        >
-                    </Avatar>
-                    <span>Unassigned</span>
-                    <Check
-                        v-if="localFilters.assignee_id === 'unassigned'"
-                        class="ml-auto size-3.5 text-primary"
-                    />
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                    v-for="member in teamMembers"
-                    :key="member.id"
-                    class="cursor-pointer gap-2"
-                    @click="selectAssignee(member.id)"
-                >
-                    <Avatar class="size-4.5 border border-border">
-                        <AvatarFallback class="text-[8px] font-semibold">
-                            {{ getInitials(member.name) }}
-                        </AvatarFallback>
-                    </Avatar>
-                    <span class="truncate">{{ member.name }}</span>
-                    <Check
-                        v-if="Number(localFilters.assignee_id) === member.id"
-                        class="ml-auto size-3.5 text-primary"
-                    />
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <TaskAssigneeFilter
+            v-model="localFilters.assignee_id"
+            :selected="filteredAssignee"
+            :team-id="teamId"
+            @change="emitChange"
+        />
 
-        <!-- Tags Filter -->
         <DropdownMenu>
             <DropdownMenuTrigger as-child>
                 <Button
@@ -346,7 +227,6 @@ const hasActiveFilters = computed(() => {
             </DropdownMenuContent>
         </DropdownMenu>
 
-        <!-- Due Date Filter -->
         <DropdownMenu>
             <DropdownMenuTrigger as-child>
                 <Button
@@ -448,7 +328,6 @@ const hasActiveFilters = computed(() => {
             </DropdownMenuContent>
         </DropdownMenu>
 
-        <!-- Clear filters button -->
         <Button
             v-if="hasActiveFilters"
             variant="ghost"

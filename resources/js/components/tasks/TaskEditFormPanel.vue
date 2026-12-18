@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import TagSelector from '@/components/tags/TagSelector.vue';
-import TaskAssigneeSelect from '@/components/tasks/TaskAssigneeSelect.vue';
 import TaskEditFormSkeleton from '@/components/tasks/TaskEditFormSkeleton.vue';
 import TaskRichTextEditor from '@/components/tasks/TaskRichTextEditor.vue';
 import { Button } from '@/components/ui/button';
@@ -9,15 +8,18 @@ import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import UserCombobox from '@/components/users/UserCombobox.vue';
 import DateTimeField from '@/components/calendar/DateTimeField.vue';
-import type { Tag, TaskAttachment, TeamMember } from '@/types';
-import { TaskEditFormState } from '@/types';
+import type { Tag, TaskAttachment, TaskEditFormState } from '@/types';
+import type { UserLabel } from '@/types/users';
 import { Save } from '@lucide/vue';
 import { ref } from 'vue';
 
 const props = defineProps<{
     form: TaskEditFormState;
-    teamMembers: TeamMember[];
+    teamId: number | null;
+    assignee?: UserLabel | null;
+    reporter?: UserLabel | null;
     isLoadingDetails: boolean;
     initialTags?: Tag[];
     availableTags?: Tag[];
@@ -112,10 +114,12 @@ const onTagsUpdated = (tags: Tag[]) => {
 
                     <div class="grid gap-2">
                         <Label>Assigned to</Label>
-                        <TaskAssigneeSelect
+                        <UserCombobox
                             :model-value="form.assigned_to"
-                            :team-members="teamMembers"
-                            :allow-unassigned="true"
+                            :selected="assignee"
+                            none-label="Unassigned"
+                            heading="Assign task"
+                            :team-id="teamId"
                             @update:model-value="
                                 $emit('update:assigned-to', $event)
                             "
@@ -127,10 +131,11 @@ const onTagsUpdated = (tags: Tag[]) => {
                 <div class="grid items-start gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label>Reporter</Label>
-                        <TaskAssigneeSelect
+                        <UserCombobox
                             :model-value="form.created_by"
-                            :team-members="teamMembers"
-                            :allow-unassigned="false"
+                            :selected="reporter"
+                            heading="Set reporter"
+                            :team-id="teamId"
                             @update:model-value="
                                 $emit('update:created-by', $event)
                             "

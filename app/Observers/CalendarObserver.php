@@ -7,7 +7,7 @@ use App\Models\Calendar;
 class CalendarObserver
 {
     /**
-     * Add the owner to the calendar's members when it is created.
+     * The owner becomes a member of their calendar with the owner role.
      */
     public function created(Calendar $calendar): void
     {

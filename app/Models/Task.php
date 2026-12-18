@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Task extends Model
 {
@@ -50,15 +51,7 @@ class Task extends Model
     }
 
     /**
-     * Get the team that owns the task.
-     */
-    public function team(): BelongsTo
-    {
-        return $this->belongsTo(Team::class);
-    }
-
-    /**
-     * Get the user who created the task.
+     * @return BelongsTo<User, $this>
      */
     public function creator(): BelongsTo
     {
@@ -66,7 +59,7 @@ class Task extends Model
     }
 
     /**
-     * Get the user assigned to the task.
+     * @return BelongsTo<User, $this>
      */
     public function assignee(): BelongsTo
     {
@@ -74,7 +67,7 @@ class Task extends Model
     }
 
     /**
-     * Get the column that owns the task.
+     * @return BelongsTo<Column, $this>
      */
     public function column(): BelongsTo
     {
@@ -82,7 +75,7 @@ class Task extends Model
     }
 
     /**
-     * Get the comments for the task.
+     * @return HasMany<TaskComment, $this>
      */
     public function comments(): HasMany
     {
@@ -90,7 +83,7 @@ class Task extends Model
     }
 
     /**
-     * Get the activity events for the task.
+     * @return HasMany<TaskEvent, $this>
      */
     public function events(): HasMany
     {
@@ -98,7 +91,7 @@ class Task extends Model
     }
 
     /**
-     * Get the tags for the task.
+     * @return BelongsToMany<Tag, $this>
      */
     public function tags(): BelongsToMany
     {
@@ -106,63 +99,64 @@ class Task extends Model
     }
 
     /**
-     * Get the file attachments for the task.
+     * @return MorphMany<Attachment, $this>
      */
-    public function taskAttachments(): HasMany
+    public function attachments(): MorphMany
     {
-        return $this->hasMany(TaskAttachment::class)->orderBy('created_at');
+        return $this->morphMany(Attachment::class, 'attachable')->orderBy('created_at');
     }
 
     /**
-     * Scope a query to filter tasks based on array parameters.
-     *
-     * @param  Builder  $query
-     * @return Builder
+     * Seconds elapsed since the task entered its current column. Time spent in
+     * previous visits of a column is kept separately in time_spent_in_columns.
      */
-    public function scopeFilter($query, array $filters)
+    public function secondsInCurrentColumn(): int
     {
-        $search = $filters['search'] ?? null;
-        $assigneeId = $filters['assignee_id'] ?? null;
-        $tagIds = $filters['tag_ids'] ?? null;
-        $dueDate = $filters['due_date'] ?? null;
+        return $this->column_updated_at ? (int) abs($this->column_updated_at->diffInSeconds(now())) : 0;
+    }
 
+    /**
+     * @param  Builder<Task>  $query
+     * @param  array{search?: ?string, assignee_id?: ?string, tag_ids?: ?list<int>, due_date?: ?string}  $filters
+     * @return Builder<Task>
+     */
+    public function scopeFilter(Builder $query, array $filters): Builder
+    {
         return $query
-            ->when($search, function ($query, $search) {
-                $query->where(function ($q) use ($search) {
+            ->when($filters['search'] ?? null, function (Builder $query, mixed $search) {
+                $query->where(function (Builder $q) use ($search) {
                     $q->where('title', 'like', "%{$search}%")
                         ->orWhere('description', 'like', "%{$search}%");
                 });
             })
-            ->when($assigneeId, function ($query, $assigneeId) {
-                if ($assigneeId === 'unassigned') {
-                    $query->whereNull('assigned_to');
-                } else {
-                    $query->where('assigned_to', $assigneeId);
-                }
+            ->when($filters['assignee_id'] ?? null, function (Builder $query, mixed $assigneeId) {
+                $assigneeId === 'unassigned'
+                    ? $query->whereNull('assigned_to')
+                    : $query->where('assigned_to', $assigneeId);
             })
-            ->when($tagIds, function ($query, $tagIds) {
-                $query->whereHas('tags', function ($q) use ($tagIds) {
-                    $q->whereIn('tags.id', (array) $tagIds);
-                });
+            ->when($filters['tag_ids'] ?? null, function (Builder $query, mixed $tagIds) {
+                $query->whereHas('tags', fn (Builder $q) => $q->whereIn('tags.id', (array) $tagIds));
             })
-            ->when($dueDate, function ($query, $dueDate) {
-                if ($dueDate === 'overdue') {
-                    $query->whereDate('due_date', '<', now()->toDateString())
-                        ->whereDoesntHave('column', function ($q) {
-                            $q->where('type', 'done');
-                        });
-                } elseif ($dueDate === 'today') {
-                    $query->whereDate('due_date', '=', now()->toDateString());
-                } elseif ($dueDate === 'week') {
-                    $query->whereBetween('due_date', [
-                        now()->startOfWeek()->toDateString(),
-                        now()->endOfWeek()->toDateString(),
-                    ]);
-                } elseif ($dueDate === 'none') {
-                    $query->whereNull('due_date');
-                } else {
-                    $query->whereDate('due_date', '=', $dueDate);
-                }
-            });
+            ->when($filters['due_date'] ?? null, fn (Builder $query, mixed $dueDate) => $this->applyDueDateFilter($query, (string) $dueDate));
+    }
+
+    /**
+     * "overdue" ignores tasks already in a done column; any other unknown value is treated as an exact date.
+     *
+     * @param  Builder<Task>  $query
+     */
+    private function applyDueDateFilter(Builder $query, string $dueDate): void
+    {
+        match ($dueDate) {
+            'overdue' => $query->whereDate('due_date', '<', now()->toDateString())
+                ->whereDoesntHave('column', fn (Builder $q) => $q->where('type', 'done')),
+            'today' => $query->whereDate('due_date', '=', now()->toDateString()),
+            'week' => $query->whereBetween('due_date', [
+                now()->startOfWeek()->toDateString(),
+                now()->endOfWeek()->toDateString(),
+            ]),
+            'none' => $query->whereNull('due_date'),
+            default => $query->whereDate('due_date', '=', $dueDate),
+        };
     }
 }

@@ -10,6 +10,11 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useInitials } from '@/composables/useInitials';
 import { destroy } from '@/routes/tasks';
 import type { Task } from '@/types';
@@ -44,6 +49,7 @@ const emit = defineEmits<{
 const { getInitials } = useInitials();
 
 const showDeleteDialog = ref(false);
+const actionsAnchor = ref<HTMLElement>();
 
 const isOverdue = (task: Task) => {
     if (props.isDone) return false;
@@ -70,29 +76,36 @@ const deleteTask = () => {
             <!-- Header: Title and Actions -->
             <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 items-start gap-1.5">
-                    <p
-                        class="line-clamp-2 text-sm leading-snug font-medium"
-                        :title="task.title"
-                    >
+                    <p class="line-clamp-2 text-sm leading-snug font-medium">
                         {{ task.title }}
                     </p>
                 </div>
                 <div
+                    ref="actionsAnchor"
                     class="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100"
                 >
                     <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                class="h-6 w-6 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                                @click.stop
-                                title="Task actions"
-                            >
-                                <MoreHorizontal class="size-3.5" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-32">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <DropdownMenuTrigger as-child>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        class="h-6 w-6 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                                        aria-label="Task actions"
+                                        @click.stop
+                                    >
+                                        <MoreHorizontal class="size-3.5" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent>Actions</TooltipContent>
+                        </Tooltip>
+                        <DropdownMenuContent
+                            :reference="actionsAnchor"
+                            align="end"
+                            class="w-32"
+                        >
                             <DropdownMenuItem @click.stop="emit('edit', task)">
                                 <Pencil class="mr-2 size-3" />
                                 <span>Edit</span>
@@ -130,72 +143,99 @@ const deleteTask = () => {
                 class="mt-2 flex items-center justify-between gap-2 border-t border-border/40 pt-2.5"
             >
                 <div class="flex flex-wrap items-center gap-3">
-                    <div
+                    <Tooltip
                         v-if="
                             task.days_in_column !== null &&
                             task.days_in_column !== undefined
                         "
-                        class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground/80"
-                        title="Time in column"
                     >
-                        <ClockAlert class="size-3.5 text-muted-foreground/80" />
-                        <span>{{
-                            task.days_in_column === 0
-                                ? 'Today'
-                                : `${task.days_in_column}d`
-                        }}</span>
-                    </div>
+                        <TooltipTrigger as-child>
+                            <div
+                                class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground/80"
+                            >
+                                <ClockAlert
+                                    class="size-3.5 text-muted-foreground/80"
+                                />
+                                <span>{{
+                                    task.days_in_column === 0
+                                        ? 'Today'
+                                        : `${task.days_in_column}d`
+                                }}</span>
+                            </div>
+                        </TooltipTrigger>
+                        <TooltipContent>Time in column</TooltipContent>
+                    </Tooltip>
 
-                    <div
-                        v-if="task.due_date"
-                        :class="[
-                            'flex items-center gap-1.5 transition-colors',
-                            !isDone && isOverdue(task)
-                                ? 'rounded-md border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive'
-                                : 'text-[11px] font-medium text-muted-foreground/80',
-                        ]"
-                        title="Due date"
-                    >
-                        <AlertTriangle
-                            v-if="!isDone && isOverdue(task)"
-                            class="size-3.5"
-                        />
-                        <Calendar v-else class="size-3.5" />
-                        <span>{{ formatDate(task.due_date) }}</span>
-                    </div>
+                    <Tooltip v-if="task.due_date">
+                        <TooltipTrigger as-child>
+                            <div
+                                :class="[
+                                    'flex items-center gap-1.5 transition-colors',
+                                    !isDone && isOverdue(task)
+                                        ? 'rounded-md border border-destructive/20 bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive'
+                                        : 'text-[11px] font-medium text-muted-foreground/80',
+                                ]"
+                            >
+                                <AlertTriangle
+                                    v-if="!isDone && isOverdue(task)"
+                                    class="size-3.5"
+                                />
+                                <Calendar v-else class="size-3.5" />
+                                <span>{{ formatDate(task.due_date) }}</span>
+                            </div>
+                        </TooltipTrigger>
+                        <TooltipContent>Due date</TooltipContent>
+                    </Tooltip>
 
-                    <div
-                        v-if="isDone"
-                        class="flex items-center gap-1 text-[11px] font-medium text-green-500 dark:text-green-400"
-                        title="Done"
-                    >
-                        <Check class="size-3.5" />
-                    </div>
+                    <Tooltip v-if="isDone">
+                        <TooltipTrigger as-child>
+                            <div
+                                class="flex items-center gap-1 text-[11px] font-medium text-green-500 dark:text-green-400"
+                                role="img"
+                                aria-label="Done"
+                            >
+                                <Check class="size-3.5" />
+                            </div>
+                        </TooltipTrigger>
+                        <TooltipContent>Done</TooltipContent>
+                    </Tooltip>
                 </div>
 
                 <!-- Avatar -->
-                <div
-                    v-if="task.assignee"
-                    class="shrink-0"
-                    :title="`Assigned to ${task.assignee.name}`"
-                >
-                    <Avatar class="h-6 w-6 border border-background shadow-sm">
-                        <AvatarFallback
-                            class="bg-primary/10 text-[9px] font-semibold text-primary"
-                        >
-                            {{ getInitials(task.assignee.name) }}
-                        </AvatarFallback>
-                    </Avatar>
-                </div>
-                <div v-else class="shrink-0" title="Unassigned task">
-                    <Avatar class="h-6 w-6 border border-background shadow-sm">
-                        <AvatarFallback
-                            class="bg-muted/10 text-[9px] font-semibold text-muted-foreground"
-                        >
-                            --
-                        </AvatarFallback>
-                    </Avatar>
-                </div>
+                <Tooltip v-if="task.assignee">
+                    <TooltipTrigger as-child>
+                        <div class="shrink-0">
+                            <Avatar
+                                class="h-6 w-6 border border-background shadow-sm"
+                            >
+                                <AvatarFallback
+                                    class="bg-primary/10 text-[9px] font-semibold text-primary"
+                                >
+                                    {{ getInitials(task.assignee.name) }}
+                                </AvatarFallback>
+                            </Avatar>
+                        </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        Assigned to {{ task.assignee.name }}
+                    </TooltipContent>
+                </Tooltip>
+                <Tooltip v-else>
+                    <TooltipTrigger as-child>
+                        <div class="shrink-0">
+                            <Avatar
+                                class="h-6 w-6 border border-background shadow-sm"
+                            >
+                                <AvatarFallback
+                                    class="bg-muted/10 text-[9px] font-semibold text-muted-foreground"
+                                >
+                                    --
+                                </AvatarFallback>
+                            </Avatar>
+                        </div>
+                    </TooltipTrigger>
+                    <TooltipContent>Unassigned task</TooltipContent>
+                </Tooltip>
             </div>
         </CardContent>
     </Card>

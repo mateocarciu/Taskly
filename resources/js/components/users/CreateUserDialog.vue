@@ -138,7 +138,7 @@ const submit = () => {
                         </DropdownMenuTrigger>
 
                         <DropdownMenuContent
-                            class="w-[--reka-dropdown-menu-trigger-width]"
+                            class="w-(--reka-dropdown-menu-trigger-width)"
                             align="start"
                         >
                             <DropdownMenuLabel
