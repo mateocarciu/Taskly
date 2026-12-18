@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ConversationActionsMenu from '@/components/chat/ConversationActionsMenu.vue';
 import ConversationAvatar from '@/components/chat/ConversationAvatar.vue';
+import ConversationHeaderStatus from '@/components/chat/ConversationHeaderStatus.vue';
 import ConversationMembersMenu from '@/components/chat/ConversationMembersMenu.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,20 +15,14 @@ import { index as chatIndex } from '@/routes/chat';
 import type { ChatConversation } from '@/types/chat';
 import { Link } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
-import { computed } from 'vue';
 
 const props = defineProps<{
     conversation: ChatConversation;
 }>();
 
-const { isChannel, isDirect, displayTitle, memberCountLabel } =
-    useConversationMeta(() => props.conversation);
-
-const subtitle = computed(() => {
-    if (props.conversation.description) return props.conversation.description;
-
-    return isDirect.value ? 'Direct message' : memberCountLabel.value;
-});
+const { isChannel, isDirect, displayTitle } = useConversationMeta(
+    () => props.conversation,
+);
 </script>
 
 <template>
@@ -71,9 +66,7 @@ const subtitle = computed(() => {
                     {{ conversation.team.name }}
                 </Badge>
             </div>
-            <p class="truncate text-xs leading-tight text-muted-foreground">
-                {{ subtitle }}
-            </p>
+            <ConversationHeaderStatus :conversation="conversation" />
         </div>
 
         <div class="flex shrink-0 items-center gap-1">

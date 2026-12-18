@@ -4,26 +4,30 @@ import { useHttp } from '@inertiajs/vue3';
 import { useDocumentVisibility, useThrottleFn } from '@vueuse/core';
 import { ref, watch, type Ref } from 'vue';
 
-/** Minimum delay between two read receipts sent to the server. */
+/** Minimum delay between two reads sent to the server. */
 const READ_THROTTLE_MS = 2000;
 
 /**
- * Read receipts and unseen messages of the open conversation. Receipts are throttled
- * and deferred while the tab is hidden (or failed), then sent once the tab is visible
- * again with the view pinned to the latest messages.
+ * The current user's read marker and unseen messages in the open conversation. Reads
+ * are throttled and deferred while the tab is hidden (or failed), then sent once the
+ * tab is visible again with the view pinned to the latest messages.
  */
 export function useConversationReadState(
     conversationId: Ref<number>,
+    newestMessageId: () => number | null,
     isPinnedToBottom: Ref<boolean>,
 ) {
-    const http = useHttp({});
+    const http = useHttp<{ message_id: number | null }>({ message_id: null });
     const visibility = useDocumentVisibility();
     /** Messages received while scrolled away from the bottom. */
     const unseenCount = ref(0);
     let hasPendingRead = false;
 
-    const markAsRead = useThrottleFn(
-        () => {
+    // The trailing call replays the arguments of the latest call, so the ids are the
+    // ones on screen when the read was requested: a message that arrived off-screen
+    // in the meantime is never marked read, nor is another conversation's.
+    const sendRead = useThrottleFn(
+        async (conversation: number, messageId: number) => {
             if (visibility.value !== 'visible') {
                 hasPendingRead = true;
 
@@ -31,17 +35,29 @@ export function useConversationReadState(
             }
 
             hasPendingRead = false;
-            http.post(read.url(conversationId.value), {
-                headers: socketHeaders(),
-            }).catch(() => {
+            http.message_id = messageId;
+
+            try {
+                await http.post(read.url(conversation), {
+                    headers: socketHeaders(),
+                });
+            } catch {
                 hasPendingRead = true;
-            });
+            }
         },
         READ_THROTTLE_MS,
         true,
         true,
     );
 
+    /** Mark the conversation read up to the newest message displayed right now. */
+    const markAsRead = () => {
+        const messageId = newestMessageId();
+
+        if (messageId !== null) void sendRead(conversationId.value, messageId);
+    };
+
+    // A deferred read is recomputed when sent: the messages on screen may have changed.
     watch(visibility, (state) => {
         if (state === 'visible' && hasPendingRead && isPinnedToBottom.value) {
             markAsRead();
@@ -54,7 +70,7 @@ export function useConversationReadState(
         hasPendingRead = true;
     };
 
-    /** Whether reaching the bottom should clear unseen messages / send a receipt. */
+    /** Whether reaching the bottom should clear unseen messages / send a read. */
     const needsAcknowledge = (): boolean =>
         unseenCount.value > 0 || hasPendingRead;
 

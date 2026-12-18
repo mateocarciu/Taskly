@@ -1,4 +1,5 @@
 import type { CursorPagination } from '@/types';
+import type { UserLabel } from '@/types/users';
 import type { Ref } from 'vue';
 import type { ChatMessage } from './models';
 
@@ -9,6 +10,12 @@ export type TimelineEntry =
           key: string;
           message: ChatMessage;
           grouped: boolean;
+      }
+    | {
+          kind: 'receipts';
+          key: string;
+          readers: UserLabel[];
+          sent: boolean;
       };
 
 export interface Typer {

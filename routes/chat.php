@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ConversationController as ApiConversationController;
 use App\Http\Controllers\Api\ConversationParticipantController;
 use App\Http\Controllers\Api\MessageController;
+use App\Http\Controllers\Api\PresenceController;
 use App\Http\Controllers\ConversationController;
 use Illuminate\Support\Facades\Route;
 
@@ -39,4 +40,8 @@ Route::middleware(['auth', 'verified', 'hasTeam'])->group(function () {
             Route::post('typing', 'typing')->name('conversations.typing');
             Route::post('read', 'read')->name('conversations.read');
         });
+
+    Route::post('presence/snapshot', [PresenceController::class, 'snapshot'])
+        ->middleware('throttle:presence')
+        ->name('presence.snapshot');
 });

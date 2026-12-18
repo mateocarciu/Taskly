@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import DaySeparator from '@/components/chat/DaySeparator.vue';
 import MessageItem from '@/components/chat/MessageItem.vue';
+import MessageReadReceipts from '@/components/chat/message/MessageReadReceipts.vue';
 import { useMessageTimeline } from '@/composables/chat/conversation/useMessageTimeline';
-import type { ChatMessage, ReactionGroup } from '@/types/chat';
+import type {
+    ChatMessage,
+    ReactionGroup,
+    TimelineReceipts,
+} from '@/types/chat';
 
 const props = defineProps<{
     /** Loaded messages, oldest first. */
@@ -10,6 +15,7 @@ const props = defineProps<{
     conversationId: number;
     canAdminDelete: boolean;
     highlightedId: number | null;
+    receipts: TimelineReceipts;
 }>();
 
 defineEmits<{
@@ -20,7 +26,10 @@ defineEmits<{
     'reactions-updated': [messageId: number, reactions: ReactionGroup[]];
 }>();
 
-const timeline = useMessageTimeline(() => props.messages);
+const timeline = useMessageTimeline(
+    () => props.messages,
+    () => props.receipts,
+);
 </script>
 
 <template>
@@ -29,6 +38,12 @@ const timeline = useMessageTimeline(() => props.messages);
             v-if="entry.kind === 'divider'"
             :label="entry.label"
             :date="entry.date"
+        />
+
+        <MessageReadReceipts
+            v-else-if="entry.kind === 'receipts'"
+            :readers="entry.readers"
+            :sent="entry.sent"
         />
 
         <MessageItem

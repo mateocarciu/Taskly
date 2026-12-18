@@ -19,6 +19,7 @@ class UserService
     public function __construct(
         private ChatService $chatService,
         private ChannelMembershipService $channelMembership,
+        private PresenceService $presence,
     ) {}
 
     /**
@@ -118,8 +119,8 @@ class UserService
     /**
      * Their participations are removed by foreign key cascades, so the conversations they
      * were in are collected first to make sure each keeps an admin. Notifications are
-     * polymorphic, with no foreign key to cascade, so they are deleted here. Runs in a
-     * transaction.
+     * polymorphic, with no foreign key to cascade, so they are deleted here. Their
+     * contacts are told they went offline. Runs in a transaction.
      */
     public function delete(User $user): void
     {
@@ -127,6 +128,7 @@ class UserService
             $conversationIds = $user->conversations()->pluck('conversations.id');
 
             $user->notifications()->delete();
+            $this->presence->forget($user->id);
             $user->delete();
 
             Conversation::query()

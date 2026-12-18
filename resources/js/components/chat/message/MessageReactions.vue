@@ -6,6 +6,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { REACTION_EMOJIS } from '@/lib/emojis';
+import { formatNameList } from '@/lib/users';
 import type { ReactionGroup } from '@/types/chat';
 import { SmilePlus } from '@lucide/vue';
 import { ref } from 'vue';
@@ -27,9 +28,8 @@ const reactionTooltip = (reaction: ReactionGroup): string => {
         u.id === props.currentUserId ? 'You' : u.name,
     );
     if (names.length === 0) return reaction.emoji;
-    if (names.length <= 3)
-        return `${names.join(', ')} reacted with ${reaction.emoji}`;
-    return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+
+    return `${formatNameList(names)} reacted with ${reaction.emoji}`;
 };
 
 const reactionLabel = (reaction: ReactionGroup): string =>

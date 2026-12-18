@@ -61,6 +61,12 @@ export interface ChatMessage {
     reply_to?: ReplyReference | null;
 }
 
+export interface ChatReadMarker {
+    user_id: number;
+    name: string;
+    last_read_message_id: number;
+}
+
 export interface ChatConversation {
     id: number;
     type: 'channel' | 'direct' | 'group';
@@ -82,6 +88,10 @@ export interface ChatConversation {
     unread_count?: number;
     is_muted?: boolean;
     last_read_message_id?: number | null;
+    /** Only on sidebar rows of direct messages: how far the other participant read. */
+    peer_last_read_message_id?: number | null;
+    /** Only on the conversation page, and only where read receipts are on. */
+    read_markers?: ChatReadMarker[];
 }
 
 export interface TeamChannelGroup {

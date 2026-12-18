@@ -1,5 +1,6 @@
 import type { Ref } from 'vue';
 import type { ChatMessage, ReactionGroup } from './models';
+import type { PresenceChangedPayload } from './presence';
 
 export interface ConversationSocketHandlers {
     currentUserId: Ref<number | undefined>;
@@ -13,6 +14,8 @@ export interface ConversationSocketHandlers {
     ) => void;
     /** Called when the socket reconnects after a drop (events may have been missed). */
     onReconnected?: () => void;
+    /** Another participant read further, where read receipts are on. */
+    onConversationRead?: (payload: ConversationReadPayload) => void;
 }
 
 /**
@@ -28,16 +31,35 @@ export interface ConversationActivityPayload {
     latest_message: ChatMessage;
 }
 
-export type ActivityListener = (payload: ConversationActivityPayload) => void;
-
 export interface ConversationRemovedPayload {
     conversation_id: number;
 }
 
-export interface UserChannelHandlers {
-    onActivity: ActivityListener;
-    onRemoved: (payload: ConversationRemovedPayload) => void;
+/**
+ * A participant read a conversation: on the user channel, the current user from
+ * another tab or device, or the peer of a direct message; on the conversation
+ * channel, anyone, as a read receipt.
+ */
+export interface ConversationReadPayload {
+    conversation_id: number;
+    user_id: number;
+    user_name: string;
+    last_read_message_id: number;
 }
+
+/** What the `user.{id}` channel carries, by broadcast name. */
+export interface UserChannelEvents {
+    'conversation.updated': ConversationActivityPayload;
+    'conversation.removed': ConversationRemovedPayload;
+    'conversation.read': ConversationReadPayload;
+    'presence.changed': PresenceChangedPayload;
+}
+
+export type UserChannelListeners = {
+    [Event in keyof UserChannelEvents]?: (
+        payload: UserChannelEvents[Event],
+    ) => void;
+};
 
 export type UserChannel = ReturnType<Window['Echo']['private']>;
 

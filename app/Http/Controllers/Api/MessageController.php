@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ConversationReadRequest;
 use App\Http\Requests\MessageReactionRequest;
 use App\Http\Requests\MessageStoreRequest;
 use App\Http\Requests\MessageUpdateRequest;
@@ -80,11 +81,9 @@ class MessageController extends Controller
         return response()->noContent();
     }
 
-    public function read(Request $request, Conversation $conversation): HttpResponse
+    public function read(ConversationReadRequest $request, Conversation $conversation): HttpResponse
     {
-        $this->authorize('view', $conversation);
-
-        $this->chatService->markConversationAsRead($conversation, $request->user());
+        $this->chatService->markConversationAsRead($conversation, $request->user(), $request->safe()->integer('message_id'));
 
         return response()->noContent();
     }

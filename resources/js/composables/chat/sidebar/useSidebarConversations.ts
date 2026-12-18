@@ -1,9 +1,10 @@
+import { useUserChannel } from '@/composables/chat/realtime/useUserChannel';
 import { useSidebarStore } from '@/composables/chat/sidebar/useSidebarStore';
-import { useUserChatSocket } from '@/composables/chat/useChatSocket';
 import { index as chatIndex } from '@/routes/chat';
 import type {
     ChatConversation,
     ConversationActivityPayload,
+    ConversationReadPayload,
     ConversationRemovedPayload,
 } from '@/types/chat';
 import { router } from '@inertiajs/vue3';
@@ -12,7 +13,7 @@ import { toast } from 'vue-sonner';
 
 /**
  * The sidebar lists (from the shared store), patched in place by realtime
- * conversation activity.
+ * conversation activity and reads.
  */
 export function useSidebarConversations(
     activeConversationId: () => number | null,
@@ -114,16 +115,80 @@ export function useSidebarConversations(
         // System messages announce member changes: the server never counts them as
         // unread, and the row's member preview and count must be re-read.
         const isSystem = payload.latest_message.type === 'system';
+        // The read event is broadcast immediately while this one is queued, so
+        // another tab may already have read the message announced here.
+        const isAlreadyRead =
+            payload.latest_message.id <=
+            (conversation.last_read_message_id ?? 0);
 
         if (isActive) {
             conversation.unread_count = 0;
-        } else if (!isOwnMessage && !isSystem) {
+        } else if (!isOwnMessage && !isSystem && !isAlreadyRead) {
             conversation.unread_count = (conversation.unread_count ?? 0) + 1;
         }
 
         store.repositionDirect(conversation.id);
 
         if (isSystem) void store.refreshConversation(conversation.id);
+    };
+
+    /**
+     * Apply the current user's read made in another tab or device. Reaching the latest
+     * message clears the badge; an older marker leaves newer messages unread, which only
+     * the server can count (own and system messages are not unread).
+     */
+    const applyOwnRead = ({
+        conversation_id,
+        last_read_message_id,
+    }: ConversationReadPayload): void => {
+        const conversation = findConversation(conversation_id);
+
+        // Not loaded: its unread messages are part of the unloaded section total.
+        if (!conversation) {
+            void store.syncUnloadedDirectUnread();
+
+            return;
+        }
+
+        conversation.last_read_message_id = Math.max(
+            conversation.last_read_message_id ?? 0,
+            last_read_message_id,
+        );
+
+        if (
+            conversation.last_read_message_id >=
+            (conversation.latest_message?.id ?? 0)
+        ) {
+            conversation.unread_count = 0;
+        } else if ((conversation.unread_count ?? 0) > 0) {
+            void store.refreshConversation(conversation_id);
+        }
+    };
+
+    /**
+     * The peer of a direct message read it, for its row's 'Seen'. A reload may already
+     * include this read, and two reads sent close together can arrive out of order:
+     * the marker only moves forward. Rows not loaded get it from the server.
+     */
+    const applyPeerRead = ({
+        conversation_id,
+        last_read_message_id,
+    }: ConversationReadPayload): void => {
+        const conversation = findConversation(conversation_id);
+        if (conversation?.type !== 'direct') return;
+
+        conversation.peer_last_read_message_id = Math.max(
+            conversation.peer_last_read_message_id ?? 0,
+            last_read_message_id,
+        );
+    };
+
+    const applyRead = (payload: ConversationReadPayload): void => {
+        if (payload.user_id === currentUserId.value) {
+            applyOwnRead(payload);
+        } else {
+            applyPeerRead(payload);
+        }
     };
 
     const handleRemoval = ({ conversation_id }: ConversationRemovedPayload) => {
@@ -139,9 +204,10 @@ export function useSidebarConversations(
         });
     };
 
-    useUserChatSocket(currentUserId, {
-        onActivity: applyActivity,
-        onRemoved: handleRemoval,
+    useUserChannel(currentUserId, {
+        'conversation.updated': applyActivity,
+        'conversation.removed': handleRemoval,
+        'conversation.read': applyRead,
     });
 
     return {

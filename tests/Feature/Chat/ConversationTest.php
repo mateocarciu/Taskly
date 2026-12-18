@@ -44,7 +44,7 @@ test('non participants are forbidden', function (string $method, string $route, 
     'show' => ['get', 'chat.show', []],
     'add participants' => ['postJson', 'conversations.participants.store', fn () => ['user_ids' => [$this->colleague->id]]],
     'leave' => ['delete', 'conversations.leave', []],
-    'mark as read' => ['postJson', 'conversations.read', []],
+    'mark as read' => ['postJson', 'conversations.read', fn () => ['message_id' => conversationMessage($this->group, $this->colleague, 'Hi')->id]],
     'list members' => ['getJson', 'conversations.participants.index', []],
     'sidebar row' => ['getJson', 'conversations.show', []],
     'mute' => ['putJson', 'conversations.mute', ['muted' => true]],
@@ -904,22 +904,21 @@ describe('sidebar ordering', function () {
 });
 
 describe('read status', function () {
-    test('read endpoint marks the conversation as read up to the latest message and never moves backwards', function () {
+    test('read endpoint marks the conversation as read up to the given message and never moves backwards', function () {
+        $earlier = conversationMessage($this->group, $this->user, 'Earlier');
         $latest = conversationMessage($this->group, $this->user, 'Catch up');
 
         $this->actingAs($this->colleague)
-            ->postJson(route('conversations.read', $this->group))
+            ->postJson(route('conversations.read', $this->group), ['message_id' => $latest->id])
             ->assertNoContent();
 
         expect(participantFor($this->group, $this->colleague)->last_read_message_id)->toBe($latest->id);
 
-        participantFor($this->group, $this->colleague)->update(['last_read_message_id' => $latest->id + 100]);
-
         $this->actingAs($this->colleague)
-            ->postJson(route('conversations.read', $this->group))
+            ->postJson(route('conversations.read', $this->group), ['message_id' => $earlier->id])
             ->assertNoContent();
 
-        expect(participantFor($this->group, $this->colleague)->last_read_message_id)->toBe($latest->id + 100);
+        expect(participantFor($this->group, $this->colleague)->last_read_message_id)->toBe($latest->id);
     });
 
     test('sidebar unread count only counts others non system messages after the last read one', function () {

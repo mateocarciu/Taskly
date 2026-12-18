@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Events\ConversationParticipantRemoved;
+use App\Events\ConversationRead;
 use App\Events\ConversationUpdated;
 use App\Events\MessageDeleted;
 use App\Events\MessageSent;
@@ -80,7 +81,7 @@ class ChatService
 
     /**
      * The user's conversations with what a sidebar row shows: participant preview,
-     * latest message and unread count.
+     * latest message, unread count and, for direct messages, how far the peer read.
      *
      * @return BelongsToMany<Conversation, User>
      */
@@ -95,7 +96,28 @@ class ChatService
             ->withCount([
                 'participants',
                 'messages as unread_count' => fn (Builder $query) => $this->whereUnreadBy($query, $user),
-            ]);
+            ])
+            // After withCount, which selects conversations.* only while nothing is selected.
+            ->addSelect(['peer_last_read_message_id' => $this->peerReadMarker($user)]);
+    }
+
+    /**
+     * The other participant's read marker, for the sidebar's 'Seen' on direct messages,
+     * as a correlated subselect so a page of rows stays one query. Null for groups and
+     * channels, whose rows never show it. The unique (conversation_id, user_id) index
+     * serves the lookup.
+     *
+     * @return Builder<ConversationParticipant>
+     */
+    private function peerReadMarker(User $user): Builder
+    {
+        return ConversationParticipant::query()
+            ->from('conversation_participants', 'peers')
+            ->select('peers.last_read_message_id')
+            ->whereColumn('peers.conversation_id', 'conversations.id')
+            ->where('peers.user_id', '!=', $user->id)
+            ->where('conversations.type', 'direct')
+            ->limit(1);
     }
 
     /**
@@ -441,6 +463,21 @@ class ChatService
     }
 
     /**
+     * The conversation as its page displays it, with the other participants' read
+     * markers only where read receipts are on (Conversation::hasReadReceipts()).
+     */
+    public function loadForShow(Conversation $conversation): Conversation
+    {
+        $conversation->loadForDisplay();
+
+        if ($conversation->hasReadReceipts()) {
+            $conversation->load('readMarkers');
+        }
+
+        return $conversation;
+    }
+
+    /**
      * A cursor-paginated slice of messages, oldest first, including soft-deleted ones
      * (shown as deleted placeholders).
      *
@@ -617,26 +654,39 @@ class ChatService
         broadcast(new UserTyping($user, $conversationId, $isTyping))->toOthers();
     }
 
-    public function markConversationAsRead(Conversation $conversation, User $user): void
+    /**
+     * Moves the user's read marker up to $messageId, the newest message their client
+     * displayed rather than the conversation's latest, which may have arrived off-screen.
+     * Only when the marker moved, it broadcasts synchronously to the user's other tabs
+     * and devices, and to the other participants where read receipts are on. A broadcast
+     * failure (Reverb down) is reported rather than thrown, so it never fails a read
+     * that is already saved.
+     */
+    public function markConversationAsRead(Conversation $conversation, User $user, int $messageId): void
     {
-        $latestId = $conversation->messages()->max('id');
-
-        if ($latestId) {
-            $this->markAsRead($conversation, $user, (int) $latestId);
+        if (! $this->markAsRead($conversation, $user, $messageId)) {
+            return;
         }
+
+        // The closure returns nothing on purpose: PendingBroadcast sends from its
+        // destructor, which must run inside rescue() for a failure to be caught.
+        rescue(function () use ($conversation, $user, $messageId): void {
+            broadcast(new ConversationRead($conversation, $user, $messageId))->toOthers();
+        });
     }
 
     /**
-     * The read marker only moves forward, so an older message id never un-reads newer ones.
+     * The read marker only moves forward, so an older message id never un-reads newer
+     * ones. Returns whether it moved.
      */
-    public function markAsRead(Conversation $conversation, User $user, int $messageId): void
+    public function markAsRead(Conversation $conversation, User $user, int $messageId): bool
     {
-        ConversationParticipant::query()
+        return ConversationParticipant::query()
             ->where('conversation_id', $conversation->id)
             ->where('user_id', $user->id)
             ->where(fn (Builder $query) => $query
                 ->whereNull('last_read_message_id')
                 ->orWhere('last_read_message_id', '<', $messageId))
-            ->update(['last_read_message_id' => $messageId]);
+            ->update(['last_read_message_id' => $messageId]) > 0;
     }
 }

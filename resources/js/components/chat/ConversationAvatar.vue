@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import PresenceDot from '@/components/chat/presence/PresenceDot.vue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { usePresenceStore } from '@/composables/chat/presence/usePresenceStore';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { useInitials } from '@/composables/useInitials';
 import type { ChatConversation } from '@/types/chat';
@@ -16,8 +18,12 @@ const props = withDefaults(
 );
 
 const { getInitials } = useInitials();
-const { isChannel, isDirect, conversationTitle } = useConversationMeta(
-    () => props.conversation,
+const { isChannel, isDirect, directPeer, conversationTitle } =
+    useConversationMeta(() => props.conversation);
+const { isOnline } = usePresenceStore();
+
+const isPeerOnline = computed(
+    () => directPeer.value !== null && isOnline(directPeer.value.id),
 );
 
 const styles = {
@@ -46,11 +52,14 @@ const icon = computed(() => {
 </script>
 
 <template>
-    <Avatar v-if="isDirect" :class="style.avatar">
-        <AvatarFallback :class="style.fallback">
-            {{ getInitials(conversationTitle) }}
-        </AvatarFallback>
-    </Avatar>
+    <div v-if="isDirect" class="relative w-fit shrink-0">
+        <Avatar :class="style.avatar">
+            <AvatarFallback :class="style.fallback">
+                {{ getInitials(conversationTitle) }}
+            </AvatarFallback>
+        </Avatar>
+        <PresenceDot v-if="isPeerOnline" class="ring-background" :size="size" />
+    </div>
     <div v-else :class="style.tile">
         <component :is="icon" :class="style.icon" />
     </div>

@@ -68,6 +68,39 @@ const findConversation = (id: number): ChatConversation | undefined =>
         .find((conversation) => conversation.id === id);
 
 /**
+ * A server snapshot of a row already loaded. A read pushed while its request was in
+ * flight is newer than the snapshot, and read markers only move forward: the row keeps
+ * the further of both, and its badge clears once the current user read everything.
+ */
+const withLatestReads = (
+    fresh: ChatConversation,
+    previous: ChatConversation | undefined,
+): ChatConversation => {
+    if (!previous) return fresh;
+
+    const ownMarker = Math.max(
+        fresh.last_read_message_id ?? 0,
+        previous.last_read_message_id ?? 0,
+    );
+    const merged: ChatConversation = {
+        ...fresh,
+        last_read_message_id: ownMarker || null,
+    };
+
+    if (ownMarker >= (fresh.latest_message?.id ?? 0)) merged.unread_count = 0;
+
+    if (fresh.peer_last_read_message_id !== undefined) {
+        merged.peer_last_read_message_id =
+            Math.max(
+                fresh.peer_last_read_message_id ?? 0,
+                previous.peer_last_read_message_id ?? 0,
+            ) || null;
+    }
+
+    return merged;
+};
+
+/**
  * Puts a direct message or group where the server would. One older than every loaded
  * row is left for a later page, unless the list is complete.
  */
@@ -114,7 +147,14 @@ const syncUnloadedDirectUnread = async (): Promise<void> => {
 const fetchChannels = async (): Promise<void> => {
     const request = generation;
     const groups = await channelsHttp.get(channelsRoute.url());
-    if (request === generation) channelGroups.value = groups;
+    if (request !== generation) return;
+
+    channelGroups.value = groups.map((group) => ({
+        ...group,
+        channels: group.channels.map((channel) =>
+            withLatestReads(channel, findConversation(channel.id)),
+        ),
+    }));
 };
 
 /** Reloads the first page of direct messages and every channel. */
@@ -131,7 +171,9 @@ const refresh = async (): Promise<void> => {
         ]);
         if (request !== generation) return;
 
-        directMessages.value = page.data;
+        directMessages.value = page.data.map((conversation) =>
+            withLatestReads(conversation, findConversation(conversation.id)),
+        );
         hasMoreDirect.value = page.pagination.has_more;
         nextCursor = page.pagination.next_cursor;
         unloadedDirectUnread.value = 0;
@@ -193,7 +235,13 @@ const ensureConversation = async (id: number): Promise<void> => {
         if (conversation.type === 'channel') {
             await fetchChannels();
         } else {
-            insertDirect(conversation);
+            // A refresh may have loaded the row while this request was in flight.
+            insertDirect(
+                withLatestReads(
+                    conversation,
+                    findConversation(conversation.id),
+                ),
+            );
             void syncUnloadedDirectUnread();
         }
     } catch {
@@ -209,7 +257,9 @@ const refreshConversation = async (id: number): Promise<void> => {
         const fresh = await conversationHttp.get(showRoute.url(id));
         const replace = (list: ChatConversation[]) =>
             list.map((conversation) =>
-                conversation.id === id ? fresh : conversation,
+                conversation.id === id
+                    ? withLatestReads(fresh, conversation)
+                    : conversation,
             );
 
         directMessages.value = replace(directMessages.value);

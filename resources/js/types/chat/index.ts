@@ -3,5 +3,7 @@ export * from './conversation';
 export * from './message';
 export * from './models';
 export * from './newConversation';
+export * from './presence';
+export * from './readReceipts';
 export * from './realtime';
 export * from './sidebar';

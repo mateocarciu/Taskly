@@ -62,6 +62,13 @@ class ConversationResource extends JsonResource
             'role' => $participant?->role,
             'is_muted' => (bool) ($participant?->is_muted ?? false),
             'last_read_message_id' => $participant?->last_read_message_id ?? null,
+            'peer_last_read_message_id' => $this->when(
+                $this->type === 'direct' && $this->resource->hasAttribute('peer_last_read_message_id'),
+                fn () => $this->peer_last_read_message_id === null ? null : (int) $this->peer_last_read_message_id
+            ),
+            'read_markers' => $this->whenLoaded('readMarkers', fn () => ReadMarkerResource::collection(
+                $this->readMarkers->where('user_id', '!=', $user?->id)->values()
+            )->resolve($request)),
         ];
     }
 }

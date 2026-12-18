@@ -30,9 +30,13 @@ export function useConversationMeta(
     const isChannel = computed(() => toValue(conversation).type === 'channel');
     const isDirect = computed(() => toValue(conversation).type === 'direct');
 
+    const directPeer = computed(() =>
+        isDirect.value ? (otherParticipants.value[0] ?? null) : null,
+    );
+
     const conversationTitle = computed(() => {
         if (isDirect.value) {
-            return otherParticipants.value[0]?.name ?? 'Direct message';
+            return directPeer.value?.name ?? 'Direct message';
         }
 
         const { name } = toValue(conversation);
@@ -105,6 +109,7 @@ export function useConversationMeta(
         otherCount,
         isChannel,
         isDirect,
+        directPeer,
         conversationTitle,
         displayTitle,
         memberCountLabel,

@@ -14,8 +14,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 #[ObservedBy([ConversationObserver::class])]
 class Conversation extends Model
 {
-    /** Enough participants to name an untitled group; the full list is paginated. */
     public const PARTICIPANT_PREVIEW_SIZE = 4;
+
+    public const READ_RECEIPTS_MAX_PARTICIPANTS = 20;
 
     /**
      * Relations every serialized conversation (ConversationResource) needs, along with
@@ -34,6 +35,20 @@ class Conversation extends Model
     public function loadForDisplay(): static
     {
         return $this->load(self::displayRelations())->loadCount('participants');
+    }
+
+    /**
+     * Who read what is shown in direct conversations and small groups only. Channels
+     * are team-sized, and tracking each person's reading there would be surveillance
+     * rather than a conversation cue. Uses the loaded participant count when present.
+     */
+    public function hasReadReceipts(): bool
+    {
+        return match ($this->type) {
+            'direct' => true,
+            'group' => ($this->participants_count ?? $this->participants()->count()) <= self::READ_RECEIPTS_MAX_PARTICIPANTS,
+            default => false,
+        };
     }
 
     /**
@@ -104,6 +119,19 @@ class Conversation extends Model
     public function participants(): HasMany
     {
         return $this->hasMany(ConversationParticipant::class);
+    }
+
+    /**
+     * Participants who have read at least one message, with their name, for read receipts.
+     *
+     * @return HasMany<ConversationParticipant, $this>
+     */
+    public function readMarkers(): HasMany
+    {
+        return $this->participants()
+            ->select(['id', 'conversation_id', 'user_id', 'last_read_message_id'])
+            ->whereNotNull('last_read_message_id')
+            ->with('user:id,name');
     }
 
     /**

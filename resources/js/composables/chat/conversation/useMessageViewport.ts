@@ -8,7 +8,7 @@ import { toast } from 'vue-sonner';
 /**
  * Coordinates what the user sees of the message log: scroll position, loading older
  * pages (on scroll, to fill the viewport, or to reach a quoted message), unseen
- * messages and read receipts.
+ * messages and marking the conversation read.
  */
 export function useMessageViewport(options: UseMessageViewportOptions) {
     const { conversationId, messages } = options;
@@ -22,6 +22,7 @@ export function useMessageViewport(options: UseMessageViewportOptions) {
     });
     const read = useConversationReadState(
         conversationId,
+        () => messages.value.at(-1)?.id ?? null,
         scroll.isPinnedToBottom,
     );
 
@@ -35,7 +36,7 @@ export function useMessageViewport(options: UseMessageViewportOptions) {
 
         // Visiting a conversation does not mark it read server-side: do it once the
         // latest messages are actually on screen (deferred while the tab is hidden).
-        if (messages.value.length > 0) read.markAsRead();
+        read.markAsRead();
 
         await older.fillViewport(scroll.needsMoreContent);
     };

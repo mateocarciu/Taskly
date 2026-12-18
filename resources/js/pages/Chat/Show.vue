@@ -11,6 +11,7 @@ import { useChatMessages } from '@/composables/chat/conversation/useChatMessages
 import { useConversationSocket } from '@/composables/chat/useChatSocket';
 import { useConversationMeta } from '@/composables/chat/useConversationMeta';
 import { useMessageViewport } from '@/composables/chat/conversation/useMessageViewport';
+import { useReadReceipts } from '@/composables/chat/conversation/useReadReceipts';
 import { useServerStateSync } from '@/composables/chat/conversation/useServerStateSync';
 import { useTypingIndicator } from '@/composables/chat/conversation/useTypingIndicator';
 import type { ChatConversation, ChatMessage } from '@/types/chat';
@@ -51,6 +52,13 @@ const { highlightedId, isLoadingOlder, unseenCount, showJumpButton } = viewport;
 
 const { typers, handleTyping, clearTypers } = useTypingIndicator();
 
+const readReceipts = useReadReceipts(
+    () => props.conversation,
+    loadedMessages,
+    currentUserId,
+);
+const { receipts } = readReceipts;
+
 // Registered before the server sync so the viewport initialises first on mount.
 onMounted(() => void viewport.initialise());
 
@@ -79,6 +87,8 @@ const handleSent = (message: ChatMessage) => {
 
 const handleIncoming = (message: ChatMessage) => {
     if (message.conversation_id !== conversationId.value) return;
+
+    readReceipts.applyMessage(message);
 
     // Typing state is cleared by the sender's is_typing=false event (or expiry).
     if (!chat.insert(message)) return;
@@ -127,6 +137,7 @@ useConversationSocket(conversationId, {
     onReconnected: server.catchUp,
     onReactionToggled: chat.updateReactions,
     onUserTyping: handleTyping,
+    onConversationRead: readReceipts.applyRead,
 });
 
 /** Reset local state from the current props (conversation switch or fresh server data). */
@@ -231,6 +242,7 @@ watch(
                             :conversation-id="conversation.id"
                             :can-admin-delete="canAdminDelete"
                             :highlighted-id="highlightedId"
+                            :receipts="receipts"
                             @reply="startReply"
                             @jump-to-message="viewport.jumpToMessage"
                             @updated="handleMessageUpdated"

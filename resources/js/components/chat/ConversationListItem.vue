@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConversationListItemIcon from '@/components/chat/ConversationListItemIcon.vue';
+import ConversationListItemSnippet from '@/components/chat/ConversationListItemSnippet.vue';
 import ConversationListItemUnreadBadge from '@/components/chat/ConversationListItemUnreadBadge.vue';
 import {
     Tooltip,
@@ -11,12 +12,7 @@ import {
     formatChatListTimestamp,
 } from '@/composables/useDateFormatter';
 import { useToday } from '@/composables/useToday';
-import {
-    attachmentSummary,
-    stripChatFormatting,
-    untitledGroupName,
-} from '@/lib/chatText';
-import { DELETED_USER_NAME } from '@/lib/users';
+import { untitledGroupName } from '@/lib/chatText';
 import { cn } from '@/lib/utils';
 import { show } from '@/routes/chat';
 import type { ChatConversation } from '@/types/chat';
@@ -56,15 +52,17 @@ const otherParticipants = computed(() =>
     ),
 );
 
+const peer = computed(() =>
+    props.conversation.type === 'direct'
+        ? otherParticipants.value[0]
+        : undefined,
+);
+
 const displayName = computed(() => {
     const { conversation } = props;
 
     if (conversation.type === 'direct') {
-        return (
-            otherParticipants.value[0]?.name ??
-            conversation.name ??
-            'Unknown user'
-        );
+        return peer.value?.name ?? conversation.name ?? 'Unknown user';
     }
 
     if (conversation.name) return conversation.name;
@@ -76,40 +74,6 @@ const displayName = computed(() => {
         conversation.participant_count - 1,
         'Untitled group',
     );
-});
-
-const snippetText = computed(() =>
-    stripChatFormatting(latestMessage.value?.body),
-);
-
-const snippetAttachments = computed(() => {
-    const count = latestMessage.value?.attachments?.length ?? 0;
-    if (count === 0) return '';
-
-    return `Sent ${count > 1 ? attachmentSummary(count) : 'an attachment'}`;
-});
-
-const snippetAuthor = computed(() => {
-    const user = latestMessage.value?.user;
-
-    if (user && user.id === props.currentUserId) return 'You';
-    if (props.conversation.type !== 'group') return null;
-
-    return user ? user.name.split(' ')[0] : DELETED_USER_NAME;
-});
-
-const snippet = computed(() => {
-    const message = latestMessage.value;
-    if (!message) return 'No messages yet';
-
-    if (message.deleted_at) return 'Message deleted';
-    if (message.type === 'system') return snippetText.value;
-
-    const content = snippetText.value || snippetAttachments.value;
-
-    return snippetAuthor.value === null
-        ? content
-        : `${snippetAuthor.value}: ${content}`;
 });
 
 const sentAt = computed(() => latestMessage.value?.created_at ?? null);
@@ -142,14 +106,6 @@ const nameClass = computed(() => {
     return isDimmed.value
         ? 'font-medium text-muted-foreground'
         : 'font-medium text-sidebar-foreground/85';
-});
-
-const snippetClass = computed(() => {
-    if (isHighlighted.value) return 'text-sidebar-foreground/80';
-
-    return isDimmed.value
-        ? 'text-muted-foreground/70'
-        : 'text-muted-foreground';
 });
 </script>
 
@@ -224,19 +180,14 @@ const snippetClass = computed(() => {
                     </TooltipContent>
                 </Tooltip>
             </span>
-            <span class="mt-0.5 flex h-4 items-center gap-2">
-                <span
-                    class="min-w-0 flex-1 truncate text-xs font-normal"
-                    :class="snippetClass"
-                >
-                    {{ snippet }}
-                </span>
-                <ConversationListItemUnreadBadge
-                    v-if="hasUnread"
-                    :count="unread"
-                    :muted="isMuted"
-                />
-            </span>
+            <ConversationListItemSnippet
+                :conversation="conversation"
+                :current-user-id="currentUserId"
+                :peer="peer"
+                :unread="unread"
+                :highlighted="isHighlighted"
+                :dimmed="isDimmed"
+            />
         </span>
     </Link>
 </template>

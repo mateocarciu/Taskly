@@ -1,10 +1,9 @@
 import type {
     ChatMessage,
+    ConversationReadPayload,
     ConversationSocketHandlers,
     PusherStateChange,
     ReactionGroup,
-    UserChannelHandlers,
-    UserChannelSubscription,
 } from '@/types/chat';
 import { onMounted, onUnmounted, watch, type Ref } from 'vue';
 
@@ -27,6 +26,23 @@ export function httpErrorStatus(error: unknown): number | null {
     const { response } = error as { response?: { status?: unknown } };
 
     return typeof response?.status === 'number' ? response.status : null;
+}
+
+/**
+ * The seconds a non-422 response thrown by `useHttp` asked to wait before retrying
+ * (`Retry-After`, as a throttled request carries), or null when it set none.
+ */
+export function httpErrorRetryAfter(error: unknown): number | null {
+    if (!(error instanceof Error) || !('response' in error)) {
+        return null;
+    }
+
+    const { response } = error as {
+        response?: { headers?: Record<string, string> };
+    };
+    const seconds = Number(response?.headers?.['retry-after'] ?? Number.NaN);
+
+    return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
 }
 
 /**
@@ -87,6 +103,12 @@ export function useConversationSocket(
                     if (data.user.id === handlers.currentUserId.value) return;
                     handlers.onUserTyping(data.user, data.is_typing);
                 },
+            )
+            .listen(
+                '.conversation.read',
+                (payload: ConversationReadPayload) => {
+                    handlers.onConversationRead?.(payload);
+                },
             );
     };
 
@@ -104,101 +126,6 @@ export function useConversationSocket(
 
     useSocketReconnect(() => {
         handlers.onReconnected?.();
-    });
-}
-
-/**
- * The `user.{id}` channel is shared by every mounted sidebar. It is ref-counted so
- * page navigations (which unmount and remount the sidebar) keep the subscription
- * alive instead of leaving and rejoining it, which would drop events in between.
- */
-const userChannels = new Map<number, UserChannelSubscription>();
-
-const USER_ACTIVITY_EVENT = '.conversation.updated';
-const USER_REMOVED_EVENT = '.conversation.removed';
-
-const subscribeToUserChannel = (
-    userId: number,
-    handlers: UserChannelHandlers,
-): (() => void) | null => {
-    if (typeof window === 'undefined' || !window.Echo) return null;
-
-    let subscription = userChannels.get(userId);
-
-    if (subscription) {
-        if (subscription.leaveTimer !== null) {
-            clearTimeout(subscription.leaveTimer);
-            subscription.leaveTimer = null;
-        }
-    } else {
-        subscription = {
-            channel: window.Echo.private(`user.${userId}`),
-            subscribers: 0,
-            leaveTimer: null,
-        };
-        userChannels.set(userId, subscription);
-    }
-
-    const current = subscription;
-    current.subscribers += 1;
-    current.channel.listen(USER_ACTIVITY_EVENT, handlers.onActivity);
-    current.channel.listen(USER_REMOVED_EVENT, handlers.onRemoved);
-
-    let unsubscribed = false;
-
-    return () => {
-        if (unsubscribed) return;
-        unsubscribed = true;
-
-        current.channel.stopListening(USER_ACTIVITY_EVENT, handlers.onActivity);
-        current.channel.stopListening(USER_REMOVED_EVENT, handlers.onRemoved);
-        current.subscribers -= 1;
-
-        if (current.subscribers > 0) return;
-
-        // Deferred so a sidebar remounted by the same navigation reuses the channel.
-        current.leaveTimer = setTimeout(() => {
-            current.leaveTimer = null;
-
-            if (
-                current.subscribers === 0 &&
-                userChannels.get(userId) === current
-            ) {
-                userChannels.delete(userId);
-                window.Echo?.leave(`user.${userId}`);
-            }
-        }, 0);
-    };
-};
-
-export function useUserChatSocket(
-    userId: Ref<number | undefined>,
-    handlers: UserChannelHandlers,
-) {
-    let unsubscribe: (() => void) | null = null;
-
-    // Dedicated functions per instance, so unsubscribing removes only these listeners.
-    const listeners: UserChannelHandlers = {
-        onActivity: (payload) => handlers.onActivity(payload),
-        onRemoved: (payload) => handlers.onRemoved(payload),
-    };
-
-    const subscribe = (id: number | undefined) => {
-        unsubscribe?.();
-        unsubscribe = id ? subscribeToUserChannel(id, listeners) : null;
-    };
-
-    watch(userId, (nextId, previousId) => {
-        if (nextId !== previousId) subscribe(nextId);
-    });
-
-    onMounted(() => {
-        subscribe(userId.value);
-    });
-
-    onUnmounted(() => {
-        unsubscribe?.();
-        unsubscribe = null;
     });
 }
 

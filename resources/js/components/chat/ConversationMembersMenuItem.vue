@@ -27,7 +27,7 @@ const emit = defineEmits<{
 
 <template>
     <DropdownMenuSub v-if="canRemove">
-        <DropdownMenuSubTrigger class="gap-2.5">
+        <DropdownMenuSubTrigger class="group/member gap-2.5">
             <ConversationMembersMenuItemIdentity
                 :member="member"
                 :is-current-user="isCurrentUser"
@@ -48,7 +48,7 @@ const emit = defineEmits<{
 
     <DropdownMenuItem
         v-else
-        class="gap-2.5"
+        class="group/member gap-2.5"
         :disabled="isCurrentUser || disabled"
         @select="emit('message')"
     >

@@ -34,7 +34,7 @@ class ConversationController extends Controller
     {
         $this->authorize('view', $conversation);
 
-        $conversation->loadForDisplay();
+        $this->chatService->loadForShow($conversation);
 
         $messagePage = $this->memoize(fn (): array => $this->chatService->listMessages($conversation));
 

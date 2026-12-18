@@ -1,6 +1,7 @@
 import {
     differenceInCalendarDays,
     format,
+    formatDistanceStrict,
     formatDistanceToNowStrict,
     isSameDay,
 } from 'date-fns';
@@ -153,6 +154,26 @@ export const relativeTime = (value: string): string => {
     const date = toDate(value);
     if (!date) return '';
     return formatDistanceToNowStrict(date, { addSuffix: true });
+};
+
+/**
+ * A relative time in whole units, at least a minute (e.g. "1 minute ago", "3 hours ago"),
+ * for times kept to the minute. Pass `now` (e.g. from vueuse `useNow()`) so reactive
+ * callers refresh as time passes.
+ */
+export const relativeMinutesAgo = (
+    value: string | Date | null,
+    now: Date | number = Date.now(),
+): string => {
+    const date = toDate(value);
+    if (!date) return '';
+
+    const latest = new Date(now).getTime() - 60_000;
+
+    return formatDistanceStrict(Math.min(date.getTime(), latest), now, {
+        addSuffix: true,
+        roundingMethod: 'floor',
+    });
 };
 
 //  Input helpers (date / time pickers)
