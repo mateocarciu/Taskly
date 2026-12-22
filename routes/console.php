@@ -12,4 +12,4 @@ Artisan::command('inspire', function () {
 Schedule::call(fn (PresenceService $presence) => $presence->reconcile())
     ->name('presence:reconcile')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping(2);

@@ -61,7 +61,7 @@ export type UserChannelListeners = {
     ) => void;
 };
 
-export type UserChannel = ReturnType<Window['Echo']['private']>;
+export type UserChannel = ReturnType<NonNullable<Window['Echo']>['private']>;
 
 export interface UserChannelSubscription {
     channel: UserChannel;

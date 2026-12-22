@@ -37,6 +37,7 @@ RUN rm -f /etc/nginx/sites-enabled/default
 
 COPY docker-compose/prod/nginx.conf /etc/nginx/conf.d/taskly.conf
 COPY docker-compose/prod/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+COPY docker-compose/prod/php.ini /usr/local/etc/php/conf.d/taskly.ini
 
 WORKDIR /var/www
 

@@ -15,7 +15,10 @@ import { onMounted, onUnmounted, watch, type Ref } from 'vue';
  */
 const subscriptions = new Map<number, UserChannelSubscription>();
 
-const acquire = (userId: number): UserChannelSubscription => {
+const acquire = (
+    echo: NonNullable<Window['Echo']>,
+    userId: number,
+): UserChannelSubscription => {
     const existing = subscriptions.get(userId);
 
     if (existing) {
@@ -28,7 +31,7 @@ const acquire = (userId: number): UserChannelSubscription => {
     }
 
     const subscription: UserChannelSubscription = {
-        channel: window.Echo.private(`user.${userId}`),
+        channel: echo.private(`user.${userId}`),
         subscribers: 0,
         leaveTimer: null,
     };
@@ -66,7 +69,7 @@ export function subscribeToUserChannel(
 ): (() => void) | null {
     if (typeof window === 'undefined' || !window.Echo) return null;
 
-    const subscription = acquire(userId);
+    const subscription = acquire(window.Echo, userId);
     subscription.subscribers += 1;
 
     // Dedicated functions per subscription, so unsubscribing removes only these
