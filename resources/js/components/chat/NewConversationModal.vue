@@ -8,6 +8,7 @@ import {
 import DirectMessagePanel from '@/components/chat/new-conversation/DirectMessagePanel.vue';
 import GroupPanel from '@/components/chat/new-conversation/GroupPanel.vue';
 import MemberPicker from '@/components/chat/new-conversation/MemberPicker.vue';
+import ModePanelTransition from '@/components/chat/new-conversation/ModePanelTransition.vue';
 import ModeTabs from '@/components/chat/new-conversation/ModeTabs.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -107,7 +108,6 @@ const setMode = (mode: ConversationMode) => {
     if (mode === 'direct')
         selectedUsers.value = selectedUsers.value.slice(0, 1);
     form.clearErrors();
-    focusFirstField();
 };
 
 const showsMemberPicker = computed(
@@ -167,36 +167,43 @@ const onActivateUser = (user: UserSummary) => {
                 class="min-h-0 flex-1 overflow-y-auto px-6 pb-6"
                 @submit.prevent="submit"
             >
-                <div ref="body" class="space-y-5">
-                    <DirectMessagePanel
-                        v-if="form.type === 'direct'"
-                        v-model:selected-users="selectedUsers"
-                        :error="userIdsError"
-                        @activate="onActivateUser"
-                    />
+                <div ref="body">
+                    <ModePanelTransition
+                        :mode="form.type"
+                        @entered="focusFirstField"
+                    >
+                        <DirectMessagePanel
+                            v-if="form.type === 'direct'"
+                            v-model:selected-users="selectedUsers"
+                            :error="userIdsError"
+                            @activate="onActivateUser"
+                        />
 
-                    <GroupPanel
-                        v-else-if="form.type === 'group'"
-                        v-model:name="form.name"
-                        :error="form.errors.name"
-                    />
+                        <GroupPanel
+                            v-else-if="form.type === 'group'"
+                            v-model:name="form.name"
+                            :error="form.errors.name"
+                        />
 
-                    <ChannelPanel
-                        v-else
-                        v-model:team-id="form.team_id"
-                        v-model:name="form.name"
-                        v-model:description="form.description"
-                        v-model:is-private="form.is_private"
-                        :teams="teams"
-                        :errors="form.errors"
-                    />
+                        <ChannelPanel
+                            v-else
+                            v-model:team-id="form.team_id"
+                            v-model:name="form.name"
+                            v-model:description="form.description"
+                            v-model:is-private="form.is_private"
+                            :teams="teams"
+                            :errors="form.errors"
+                        />
 
-                    <MemberPicker
-                        v-if="showsMemberPicker"
-                        v-model:selected-users="selectedUsers"
-                        :team-id="memberTeamId"
-                        :error="userIdsError"
-                    />
+                        <template #after>
+                            <MemberPicker
+                                v-if="showsMemberPicker"
+                                v-model:selected-users="selectedUsers"
+                                :team-id="memberTeamId"
+                                :error="userIdsError"
+                            />
+                        </template>
+                    </ModePanelTransition>
                 </div>
             </form>
 
