@@ -1,13 +1,17 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "laravel/vue-starter-kit",
+    "name": "mateocarciu/taskly",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
+    "description": "Self-hosted collaboration workspace for teams: tasks, chat, calendar and video meetings.",
     "keywords": [
-        "laravel",
-        "framework"
+        "collaboration",
+        "self-hosted",
+        "kanban",
+        "chat",
+        "calendar",
+        "laravel"
     ],
-    "license": "MIT",
+    "license": "GPL-3.0-or-later",
     "require": {
         "php": "^8.4",
         "firebase/php-jwt": "^7.1",
