@@ -73,7 +73,7 @@ const triggerLabel = computed(() => {
             </DropdownMenuTrigger>
 
             <DropdownMenuContent
-                class="w-[--reka-dropdown-menu-trigger-width] min-w-52"
+                class="w-(--reka-dropdown-menu-trigger-width) min-w-52"
                 align="start"
             >
                 <DropdownMenuLabel>Tags</DropdownMenuLabel>

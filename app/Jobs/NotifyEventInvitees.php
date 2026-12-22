@@ -19,13 +19,18 @@ class NotifyEventInvitees implements ShouldQueue
     public int $tries = 3;
 
     /**
-     * @param  array<int>  $userIds
+     * Create a new job instance.
+     *
+     * @param  array<int, int>  $userIds
      */
     public function __construct(
         public Event $event,
         public array $userIds,
     ) {}
 
+    /**
+     * Execute the job.
+     */
     public function handle(): void
     {
         if (empty($this->userIds)) {

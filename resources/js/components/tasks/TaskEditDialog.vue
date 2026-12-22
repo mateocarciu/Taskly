@@ -9,11 +9,11 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { formatDateTime as formatTaskDateTime } from '@/composables/useDateFormatter';
-import { useInitials } from '@/composables/useInitials';
+import { authorName } from '@/lib/users';
 import { ensureMinimumDelay } from '@/lib/utils';
 import { show, update } from '@/routes/tasks';
 import comments from '@/routes/tasks/comments';
-import type { Tag, Task, TaskComment, TaskEvent, TeamMember } from '@/types';
+import type { Tag, Task, TaskComment, TaskEvent } from '@/types';
 import { useForm, useHttp } from '@inertiajs/vue3';
 import { X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
@@ -21,11 +21,10 @@ import { toast } from 'vue-sonner';
 
 const props = defineProps<{
     task: Task | null;
-    teamMembers: TeamMember[];
+    teamId: number | null;
     availableTags?: Tag[];
 }>();
 
-const { getInitials } = useInitials();
 const isOpen = defineModel<boolean>('open', { default: false });
 const taskDetails = ref<Task | null>(null);
 const isLoadingDetails = ref(false);
@@ -162,7 +161,7 @@ const timelineEvents = computed(() => {
 });
 
 const getEventLabel = (event: TaskEvent) => {
-    const actorName = event.actor?.name ?? 'Someone';
+    const actorName = authorName(event.actor);
 
     if (event.type === 'created') {
         return `Created by ${actorName}`;
@@ -343,7 +342,9 @@ watch(
                 >
                     <TaskEditFormPanel
                         :form="form"
-                        :team-members="teamMembers"
+                        :team-id="teamId"
+                        :assignee="activeTask?.assignee ?? null"
+                        :reporter="activeTask?.creator ?? null"
                         :initial-tags="activeTask?.tags"
                         :available-tags="availableTags"
                         :is-loading-details="isLoadingDetails"
@@ -379,7 +380,6 @@ watch(
                         :reply-error="replyForm.errors.body"
                         :posting-reply="replyForm.processing"
                         :format-date="formatDate"
-                        :get-initials="getInitials"
                         @submit-comment="submitComment"
                         @update-comment-body="commentForm.body = $event"
                         @start-reply="startReply"

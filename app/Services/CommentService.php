@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Collection;
 class CommentService
 {
     /**
-     * List the root comments of a task, with their replies.
+     * Root comments only: replies are nested under their parent.
      *
      * @return Collection<int, TaskComment>
      */
@@ -24,7 +24,9 @@ class CommentService
     }
 
     /**
-     * Store a comment or reply.
+     * Notifies the task's assignee, creator and the replied-to author through a queued job.
+     *
+     * @param  array{body: string, parent_id?: ?int}  $data
      */
     public function createComment(Task $task, array $data, User $user): TaskComment
     {
@@ -40,20 +42,17 @@ class CommentService
     }
 
     /**
-     * Update a comment.
+     * @param  array{body: string}  $data
      */
-    public function updateComment(TaskComment $comment, array $data): bool
+    public function updateComment(TaskComment $comment, array $data): void
     {
-        return $comment->update([
+        $comment->update([
             'body' => $data['body'],
         ]);
     }
 
-    /**
-     * Delete a comment.
-     */
-    public function deleteComment(TaskComment $comment): ?bool
+    public function deleteComment(TaskComment $comment): void
     {
-        return $comment->delete();
+        $comment->delete();
     }
 }

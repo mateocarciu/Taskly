@@ -8,9 +8,12 @@ use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 class HtmlSanitizerProvider extends ServiceProvider
 {
+    /**
+     * Register any application services.
+     */
     public function register(): void
     {
-        $this->app->singleton(HtmlSanitizer::class, function () {
+        $this->app->singleton(HtmlSanitizer::class, function (): HtmlSanitizer {
             $config = (new HtmlSanitizerConfig)
                 ->allowSafeElements()
                 ->allowRelativeLinks()
@@ -35,10 +38,5 @@ class HtmlSanitizerProvider extends ServiceProvider
         });
 
         $this->app->alias(HtmlSanitizer::class, 'html.sanitizer');
-    }
-
-    public function boot(): void
-    {
-        //
     }
 }

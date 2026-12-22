@@ -40,8 +40,7 @@ class TeamPolicy
     }
 
     /**
-     * Only plain members can be removed from a team.
-     * Privileged users (owner/admin) always have access, so they cannot be removed.
+     * Only plain members can be removed: privileged users implicitly belong to every team.
      */
     public function removeMember(User $user, Team $team, User $target): bool
     {
@@ -62,8 +61,7 @@ class TeamPolicy
     }
 
     /**
-     * Owner can demote any member.
-     * Admin can demote members but NOT other admins or the owner.
+     * Only the owner can demote, and the owner cannot be demoted.
      */
     public function demote(User $user, Team $team, User $target): bool
     {

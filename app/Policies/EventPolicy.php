@@ -12,8 +12,7 @@ class EventPolicy
      */
     public function view(User $user, Event $event): bool
     {
-        return $event->calendar?->team_id !== null
-            && $user->canAccessTeam($event->calendar->team_id);
+        return $this->canAccessEventTeam($user, $event);
     }
 
     /**
@@ -21,15 +20,15 @@ class EventPolicy
      */
     public function update(User $user, Event $event): bool
     {
-        return $user->id === $event->organizer_id;
+        return $this->isOrganizer($user, $event);
     }
 
     /**
-     * Determine whether the user can remove the event from their calendar.
+     * Deleting hides the event from the organizer's calendar; it is only removed for good once no attendee still sees it.
      */
     public function delete(User $user, Event $event): bool
     {
-        return $user->id === $event->organizer_id;
+        return $this->isOrganizer($user, $event);
     }
 
     /**
@@ -37,8 +36,7 @@ class EventPolicy
      */
     public function respond(User $user, Event $event): bool
     {
-        return $event->calendar?->team_id !== null
-            && $user->canAccessTeam($event->calendar->team_id);
+        return $this->canAccessEventTeam($user, $event);
     }
 
     /**
@@ -46,8 +44,17 @@ class EventPolicy
      */
     public function room(User $user, Event $event): bool
     {
+        return $this->canAccessEventTeam($user, $event) && $event->has_video;
+    }
+
+    private function canAccessEventTeam(User $user, Event $event): bool
+    {
         return $event->calendar?->team_id !== null
-            && $user->canAccessTeam($event->calendar->team_id)
-            && $event->has_video;
+            && $user->canAccessTeam($event->calendar->team_id);
+    }
+
+    private function isOrganizer(User $user, Event $event): bool
+    {
+        return $user->id === $event->organizer_id;
     }
 }

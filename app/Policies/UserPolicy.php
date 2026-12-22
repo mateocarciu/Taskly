@@ -23,7 +23,7 @@ class UserPolicy
     }
 
     /**
-     * Determine whether the user can remove user models from the team, only for owners and admins.
+     * Only the owner can delete users, never themselves.
      */
     public function delete(User $user, User $target): bool
     {

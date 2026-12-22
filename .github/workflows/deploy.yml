@@ -131,7 +131,22 @@ jobs:
     needs: [build, release]
     if: always() && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    env:
+      APP_DIR: ~/app/Taskly
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: docker-compose.prod.yml
+          sparse-checkout-cone-mode: false
+
+      - uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: docker-compose.prod.yml
+          target: ${{ env.APP_DIR }}
+
       - uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -139,13 +154,13 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             set -e
-            cd ~/app/Taskly
+            cd ${{ env.APP_DIR }}
 
             TAG=${{ github.event_name == 'push' && needs.release.outputs.released == 'true' && format('v{0}', needs.release.outputs.version) || inputs.tag || 'latest' }}
             export TAG
 
             docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml run --rm -T app php artisan migrate --force
             docker compose -f docker-compose.prod.yml up -d --wait --remove-orphans
-            docker compose -f docker-compose.prod.yml exec -T app php artisan migrate --force
 
             docker image prune -f

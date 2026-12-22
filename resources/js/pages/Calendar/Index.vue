@@ -4,9 +4,14 @@ import { Head, usePage } from '@inertiajs/vue3';
 import FullCalendar, {
     type CalendarApi as FullCalendarApi,
 } from '@fullcalendar/vue3';
-import type { BreadcrumbItem, CalendarEventIndex, TeamMember } from '@/types';
+import type { BreadcrumbItem, CalendarEventIndex } from '@/types';
 import { ChevronLeft, ChevronRight, Plus } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/AppLayout.vue';
 import EventDialog from '@/components/calendar/EventDialog.vue';
 import CalendarPageSkeleton from '@/components/calendar/CalendarPageSkeleton.vue';
@@ -17,7 +22,6 @@ import { ensureMinimumDelay } from '@/lib/utils';
 
 const props = defineProps<{
     events?: CalendarEventIndex[];
-    teamMembers: TeamMember[];
     view?: string | null;
     start?: string | null;
     end?: string | null;
@@ -152,22 +156,32 @@ onUnmounted(() =>
 
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label="Previous"
-                        @click="view.prev"
-                        ><ChevronLeft class="size-4"
-                    /></Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        aria-label="Next"
-                        @click="view.next"
-                        ><ChevronRight class="size-4"
-                    /></Button>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                aria-label="Previous"
+                                @click="view.prev"
+                                ><ChevronLeft class="size-4"
+                            /></Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Previous</TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                aria-label="Next"
+                                @click="view.next"
+                                ><ChevronRight class="size-4"
+                            /></Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Next</TooltipContent>
+                    </Tooltip>
                     <Button type="button" variant="outline" @click="view.today">
                         Today
                     </Button>
@@ -221,7 +235,6 @@ onUnmounted(() =>
         </div>
         <EventDialog
             v-model:open="dialog.isOpen"
-            :team-members="teamMembers"
             :default-start="dialog.defaultStart"
             :default-end="dialog.defaultEnd"
             :event="dialog.event"

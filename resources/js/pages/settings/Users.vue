@@ -1,49 +1,38 @@
 <script setup lang="ts">
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue';
 import HeadingSmall from '@/components/HeadingSmall.vue';
+import PaginatedListCard from '@/components/settings/PaginatedListCard.vue';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import CreateUserDialog from '@/components/users/CreateUserDialog.vue';
+import ManagedUserRow from '@/components/users/ManagedUserRow.vue';
+import { useQuerySearch } from '@/composables/useQuerySearch';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { capitalize } from '@/lib/utils';
-import type { BreadcrumbItem, User } from '@/types';
+import { index as usersIndex } from '@/routes/settings/users';
+import type { BreadcrumbItem, Paginated, User } from '@/types';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import {
-    ArrowLeftRight,
-    Crown,
-    MoreHorizontal,
-    Shield,
-    Trash2,
-    UserPlus,
-    User as UserIcon,
-} from '@lucide/vue';
+import { Search, UserPlus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 
 const props = defineProps<{
-    users: User[];
+    users: Paginated<User>;
+    filters: { search: string };
     isOwner: boolean;
 }>();
 
 const breadcrumbItems: BreadcrumbItem[] = [
-    { title: 'User Management', href: '/settings/users' },
+    { title: 'User Management', href: usersIndex.url() },
 ];
 
 const page = usePage();
 const currentUser = computed(() => page.props.auth.user);
+
+const { search } = useQuerySearch(usersIndex.url(), props.filters.search, [
+    'users',
+    'filters',
+]);
 
 const isCreateUserOpen = ref(false);
 
@@ -59,6 +48,7 @@ const deleteUser = () => {
     if (!userToDelete.value) return;
     router.delete(`/settings/users/${userToDelete.value.id}`, {
         preserveScroll: true,
+        preserveState: true,
         onSuccess: () => {
             isDeleteUserOpen.value = false;
             userToDelete.value = null;
@@ -82,6 +72,7 @@ const transferOwnership = () => {
         { user_id: userToTransfer.value.id },
         {
             preserveScroll: true,
+            preserveState: true,
             onSuccess: () => {
                 isTransferOwnershipOpen.value = false;
                 userToTransfer.value = null;
@@ -91,20 +82,18 @@ const transferOwnership = () => {
     );
 };
 
-const roleBadgeClass = (role: User['role']) => {
-    if (role === 'owner')
-        return 'inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
-    if (role === 'admin')
-        return 'inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400';
-    return 'inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground';
-};
+const isCurrentUser = (user: User) => user.id === currentUser.value?.id;
 
-const canDeleteUser = (user: User) => {
-    if (!props.isOwner) return false;
-    if (user.id === currentUser.value?.id) return false;
-    if (user.role === 'owner') return false;
-    return true;
-};
+const canTransferTo = (user: User) => props.isOwner && !isCurrentUser(user);
+
+const canDeleteUser = (user: User) =>
+    props.isOwner && !isCurrentUser(user) && user.role !== 'owner';
+
+const emptyMessage = computed(() =>
+    props.filters.search
+        ? `No users match “${props.filters.search}”.`
+        : 'No users found.',
+);
 </script>
 
 <template>
@@ -147,110 +136,39 @@ const canDeleteUser = (user: User) => {
                     </Button>
                 </div>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle class="text-base">All Users</CardTitle>
-                        <CardDescription
-                            >People with access to this
-                            instance.</CardDescription
-                        >
-                    </CardHeader>
-                    <CardContent>
-                        <ul class="divide-y divide-border rounded-lg border">
-                            <li
-                                v-for="u in users"
-                                :key="u.id"
-                                class="flex items-center justify-between gap-3 px-4 py-3"
-                            >
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate text-sm font-medium">
-                                        {{ u.name }}
-                                        <span
-                                            v-if="u.id === currentUser?.id"
-                                            class="ml-1 text-xs text-muted-foreground"
-                                            >(you)</span
-                                        >
-                                    </p>
-                                    <p
-                                        class="truncate text-xs text-muted-foreground"
-                                    >
-                                        {{ u.email }}
-                                    </p>
-                                </div>
+                <PaginatedListCard
+                    title="All users"
+                    description="People with access to this instance."
+                    :page="users"
+                    :empty-message="emptyMessage"
+                    :noun="['user', 'users']"
+                >
+                    <template #toolbar>
+                        <div class="relative">
+                            <Search
+                                class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                            />
+                            <Input
+                                v-model="search"
+                                type="search"
+                                placeholder="Search by name or email"
+                                aria-label="Search users"
+                                class="h-9 pl-9"
+                            />
+                        </div>
+                    </template>
 
-                                <div class="flex shrink-0 items-center gap-2">
-                                    <span :class="roleBadgeClass(u.role)">
-                                        <Crown
-                                            v-if="u.role === 'owner'"
-                                            class="size-3"
-                                        />
-                                        <Shield
-                                            v-else-if="u.role === 'admin'"
-                                            class="size-3"
-                                        />
-                                        <UserIcon v-else class="size-3" />
-                                        {{ capitalize(u.role) }}
-                                    </span>
-
-                                    <DropdownMenu
-                                        v-if="
-                                            (isOwner &&
-                                                u.id !== currentUser?.id) ||
-                                            canDeleteUser(u)
-                                        "
-                                    >
-                                        <DropdownMenuTrigger as-child>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                class="h-7 w-7 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                                            >
-                                                <MoreHorizontal
-                                                    class="size-3.5"
-                                                />
-                                            </Button>
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent
-                                            align="end"
-                                            class="w-48"
-                                        >
-                                            <DropdownMenuItem
-                                                v-if="
-                                                    isOwner &&
-                                                    u.id !== currentUser?.id
-                                                "
-                                                class="cursor-pointer"
-                                                @click="
-                                                    confirmTransferOwnership(u)
-                                                "
-                                            >
-                                                <ArrowLeftRight
-                                                    class="mr-2 size-3.5"
-                                                />
-                                                <span>Transfer ownership</span>
-                                            </DropdownMenuItem>
-                                            <DropdownMenuItem
-                                                v-if="canDeleteUser(u)"
-                                                class="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
-                                                @click="confirmDeleteUser(u)"
-                                            >
-                                                <Trash2 class="mr-2 size-3.5" />
-                                                <span>Delete user</span>
-                                            </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                </div>
-                            </li>
-
-                            <li
-                                v-if="users.length === 0"
-                                class="px-4 py-6 text-center text-sm text-muted-foreground"
-                            >
-                                No users found.
-                            </li>
-                        </ul>
-                    </CardContent>
-                </Card>
+                    <template #item="{ item }">
+                        <ManagedUserRow
+                            :user="item"
+                            :is-current-user="isCurrentUser(item)"
+                            :can-transfer="canTransferTo(item)"
+                            :can-delete="canDeleteUser(item)"
+                            @transfer="confirmTransferOwnership(item)"
+                            @delete="confirmDeleteUser(item)"
+                        />
+                    </template>
+                </PaginatedListCard>
             </div>
         </SettingsLayout>
     </AppLayout>

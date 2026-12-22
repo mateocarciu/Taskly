@@ -13,10 +13,17 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as chatIndex } from '@/routes/chat';
 import { index } from '@/routes/tasks';
 import { type NavItem } from '@/types';
 import { Link } from '@inertiajs/vue3';
-import { Folder, LayoutGrid, ListCheck, Calendar } from '@lucide/vue';
+import {
+    Folder,
+    LayoutGrid,
+    ListCheck,
+    Calendar,
+    MessagesSquare,
+} from '@lucide/vue';
 import AppLogo from './AppLogo.vue';
 
 const mainNavItems: NavItem[] = [
@@ -34,6 +41,11 @@ const mainNavItems: NavItem[] = [
         title: 'Calendar',
         href: '/calendar',
         icon: Calendar,
+    },
+    {
+        title: 'Chat',
+        href: chatIndex(),
+        icon: MessagesSquare,
     },
 ];
 

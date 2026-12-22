@@ -1,5 +1,6 @@
 import { createInertiaApp } from '@inertiajs/vue3';
 import { initializeTheme } from './composables/useAppearance';
+import './echo';
 
 import '@fullcalendar/vue3/skeleton.css';
 import '@fullcalendar/vue3/themes/forma/palettes/purple.css';

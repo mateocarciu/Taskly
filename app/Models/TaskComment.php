@@ -39,15 +39,7 @@ class TaskComment extends Model
     }
 
     /**
-     * Get the task that owns the comment.
-     */
-    public function task(): BelongsTo
-    {
-        return $this->belongsTo(Task::class);
-    }
-
-    /**
-     * Get the user that wrote the comment.
+     * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo
     {
@@ -55,7 +47,7 @@ class TaskComment extends Model
     }
 
     /**
-     * Get the parent comment when this is a reply.
+     * @return BelongsTo<TaskComment, $this>
      */
     public function parent(): BelongsTo
     {
@@ -63,7 +55,9 @@ class TaskComment extends Model
     }
 
     /**
-     * Get direct replies for this comment.
+     * Always eager-loads the author and the nested replies, so a whole thread loads recursively.
+     *
+     * @return HasMany<TaskComment, $this>
      */
     public function replies(): HasMany
     {

@@ -19,12 +19,19 @@ class NotifyTaskCommentStakeholders implements ShouldQueue
      */
     public int $tries = 3;
 
+    /**
+     * Create a new job instance.
+     */
     public function __construct(
         public Task $task,
         public TaskComment $comment,
         public User $actor,
     ) {}
 
+    /**
+     * Notifies the task's assignee and creator and, for a reply, the parent comment's
+     * author, each once and never the commenter themselves.
+     */
     public function handle(): void
     {
         $recipientIds = collect([

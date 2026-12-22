@@ -8,14 +8,6 @@ use App\Models\User;
 class TagPolicy
 {
     /**
-     * Determine whether the user can view any models.
-     */
-    public function viewAny(User $user): bool
-    {
-        return $user->hasActiveTeam();
-    }
-
-    /**
      * Determine whether the user can update the tag.
      */
     public function update(User $user, Tag $tag): bool

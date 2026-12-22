@@ -18,6 +18,11 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import draggable from 'vuedraggable';
@@ -36,6 +41,7 @@ const emit = defineEmits<{
 }>();
 
 const isEditingColumn = ref(false);
+const actionsAnchor = ref<HTMLElement>();
 const editName = ref(props.column.name);
 
 const startEditColumn = () => {
@@ -153,61 +159,101 @@ const onDragChange = (event: any) => {
                     @blur="saveColumnName"
                     autoFocus
                 />
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    class="h-8 w-8 text-muted-foreground hover:bg-primary/10"
-                    @click="isEditingColumn = false"
-                >
-                    <X class="size-3" />
-                </Button>
-                <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    class="h-8 w-8 text-green-600 hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-900/20"
-                    @click="saveColumnName"
-                >
-                    <Check class="size-3" />
-                </Button>
+                <Tooltip>
+                    <TooltipTrigger as-child>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="h-8 w-8 text-muted-foreground hover:bg-primary/10"
+                            aria-label="Cancel rename"
+                            @click="isEditingColumn = false"
+                        >
+                            <X class="size-3" />
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Cancel rename</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                    <TooltipTrigger as-child>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            class="h-8 w-8 text-green-600 hover:bg-green-100 dark:text-green-400 dark:hover:bg-green-900/20"
+                            aria-label="Save column name"
+                            @click="saveColumnName"
+                        >
+                            <Check class="size-3" />
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Save column name</TooltipContent>
+                </Tooltip>
             </div>
             <h3
                 v-else
                 class="flex items-center font-semibold"
                 @dblclick="startEditColumn"
             >
-                <button
-                    v-if="canManageColumns"
-                    type="button"
-                    class="column-drag-handle mr-1 rounded p-0.5 text-muted-foreground hover:cursor-grab hover:bg-accent hover:text-foreground active:cursor-grabbing"
-                    title="Drag to reorder column"
-                >
-                    <GripVertical class="size-3" />
-                </button>
+                <Tooltip v-if="canManageColumns">
+                    <TooltipTrigger as-child>
+                        <button
+                            type="button"
+                            class="column-drag-handle mr-1 rounded p-0.5 text-muted-foreground hover:cursor-grab hover:bg-accent hover:text-foreground active:cursor-grabbing"
+                            aria-label="Drag to reorder column"
+                        >
+                            <GripVertical class="size-3" />
+                        </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Drag to reorder column</TooltipContent>
+                </Tooltip>
                 {{ column.name }}
                 <span
                     class="ml-2 min-w-[20px] rounded-full bg-secondary px-1.5 py-0.5 text-center text-xs font-medium text-secondary-foreground"
                 >
                     {{ column.pagination?.total }}
                 </span>
-                <Check
-                    v-if="isDone"
-                    class="ml-2 size-3.5 shrink-0 text-green-500 dark:text-green-400"
-                    title="Work items moved to this column are marked as done"
-                />
+                <Tooltip v-if="isDone">
+                    <TooltipTrigger as-child>
+                        <span
+                            class="ml-2 inline-flex shrink-0"
+                            role="img"
+                            aria-label="Work items moved to this column are marked as done"
+                        >
+                            <Check
+                                class="size-3.5 text-green-500 dark:text-green-400"
+                            />
+                        </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        Work items moved to this column are marked as done
+                    </TooltipContent>
+                </Tooltip>
             </h3>
 
-            <div v-if="!isEditingColumn && canManageColumns">
+            <div
+                v-if="!isEditingColumn && canManageColumns"
+                ref="actionsAnchor"
+            >
                 <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            class="h-6 w-6 text-muted-foreground"
-                        >
-                            <MoreHorizontal class="size-3.5" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" class="w-32">
+                    <Tooltip>
+                        <TooltipTrigger as-child>
+                            <DropdownMenuTrigger as-child>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    class="h-6 w-6 text-muted-foreground"
+                                    aria-label="Column actions"
+                                >
+                                    <MoreHorizontal class="size-3.5" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent>Actions</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenuContent
+                        :reference="actionsAnchor"
+                        align="end"
+                        class="w-32"
+                    >
                         <DropdownMenuItem @click="isEditingColumn = true">
                             <Pencil class="mr-2 size-3" />
                             <span>Rename</span>

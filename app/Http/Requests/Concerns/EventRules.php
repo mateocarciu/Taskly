@@ -2,12 +2,13 @@
 
 namespace App\Http\Requests\Concerns;
 
-use Illuminate\Validation\Rule;
+use App\Rules\UsersBelongToTeam;
 
 trait EventRules
 {
     /**
-     * Common validation rules shared by event store and update requests.
+     * Attendees must belong to the given team, with the same membership rule as the
+     * user picker (owners and admins belong to every team).
      *
      * @return array<string, array<mixed>>
      */
@@ -20,10 +21,8 @@ trait EventRules
             'end_at' => ['required', 'date', 'after:start_at'],
             'timezone' => ['sometimes', 'string', 'max:50'],
             'has_video' => ['sometimes', 'boolean'],
-            'attendee_ids' => ['sometimes', 'array'],
-            'attendee_ids.*' => ['integer', Rule::exists('users', 'id')->where(
-                fn ($query) => $query->where('team_id', $teamId)
-            )],
+            'attendee_ids' => ['sometimes', 'array', new UsersBelongToTeam($teamId, 'All attendees must belong to the team.')],
+            'attendee_ids.*' => ['integer', 'distinct', 'exists:users,id'],
         ];
     }
 }

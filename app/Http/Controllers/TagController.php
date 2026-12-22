@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RedirectsPastLastPage;
 use App\Http\Requests\TagStoreRequest;
 use App\Http\Requests\TagUpdateRequest;
 use App\Http\Resources\TagResource;
@@ -14,11 +15,17 @@ use Inertia\Response;
 
 class TagController extends Controller
 {
-    public function __construct(private TagService $tagService) {}
+    use RedirectsPastLastPage;
 
-    public function index(Request $request): Response
+    public function __construct(private readonly TagService $tagService) {}
+
+    public function index(Request $request): Response|RedirectResponse
     {
         $tags = $this->tagService->listForTeam($request->user()->team_id);
+
+        if ($redirect = $this->redirectPastLastPage($tags, $request)) {
+            return $redirect;
+        }
 
         return Inertia::render('settings/Tags', [
             'tags' => $tags->through(
@@ -40,15 +47,15 @@ class TagController extends Controller
 
         $this->tagService->update($tag, $request->validated());
 
-        return to_route('settings.tags.index');
+        return back(fallback: route('settings.tags.index'));
     }
 
-    public function destroy(Request $request, Tag $tag): RedirectResponse
+    public function destroy(Tag $tag): RedirectResponse
     {
         $this->authorize('delete', $tag);
 
         $this->tagService->delete($tag);
 
-        return to_route('settings.tags.index');
+        return back(fallback: route('settings.tags.index'));
     }
 }
